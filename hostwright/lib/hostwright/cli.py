@@ -31,7 +31,12 @@ def cmd_setup(args) -> int:
     venv = venv_dir()
     rec = Recorder(None)
     if shutil.which("uv"):
-        rec.run(["uv", "venv", "-q", "--python", "3.12", str(venv)], check=True)
+        # ansible-core 2.18 runs on Python 3.11-3.13; prefer the newest one installed.
+        for py in ("3.13", "3.12", "3.11"):
+            if rec.run(["uv", "venv", "-q", "--allow-existing", "--python", py, str(venv)], stream=False).returncode == 0:
+                break
+        else:
+            raise HostwrightError("hostwright needs Python 3.11, 3.12 or 3.13 (uv python install 3.13)")
         rec.run(["uv", "pip", "install", "-q", "--python", str(venv / "bin/python"), "-r", str(ROOT / "requirements.txt")], check=True)
     else:
         rec.run([sys.executable, "-m", "venv", str(venv)], check=True)

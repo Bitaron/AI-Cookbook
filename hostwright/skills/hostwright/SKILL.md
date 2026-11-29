@@ -2,7 +2,7 @@
 name: hostwright
 description: Set up or update a Linux server and deploy services on it through a reviewed, recorded plan (per-server manifest + lock file, Ansible dry run, approval, apply, verify). Use when the user wants to install software on a server (Docker, Podman, NVIDIA driver, firewall, a model, a container service), deploy or update a service, roll back a deployment, adopt an existing server, or runs /hostwright. Not for creating cloud VMs or for local-machine setup.
 argument-hint: "<adopt|plan|apply|resume|verify|update|rollback|status> <host>"
-allowed-tools: Bash(hostwright *), Bash(*/bin/hostwright *), Bash(git status *), Bash(git diff *), Bash(git log *), Read, Edit
+allowed-tools: Bash(hostwright plan *), Bash(hostwright validate *), Bash(hostwright verify *), Bash(hostwright status *), Bash(hostwright adopt *), Bash(hostwright update *), Bash(*/bin/hostwright plan *), Bash(*/bin/hostwright validate *), Bash(*/bin/hostwright verify *), Bash(*/bin/hostwright status *), Bash(*/bin/hostwright adopt *), Bash(*/bin/hostwright update *), Bash(git status *), Bash(git diff *), Bash(git log *), Read, Edit
 ---
 
 # /hostwright
