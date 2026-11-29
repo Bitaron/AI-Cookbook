@@ -1,0 +1,6 @@
+- name: Clock is synchronised
+  ansible.builtin.command: chronyc tracking
+  register: hw_chrony
+  changed_when: false
+  failed_when: hw_chrony.rc != 0 or 'Not synchronised' in hw_chrony.stdout
+  tags: [verify]

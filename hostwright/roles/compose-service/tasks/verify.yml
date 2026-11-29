@@ -1,0 +1,28 @@
+- name: "{{ service_name }}: container is running{{ ' and healthy' if service.healthcheck is defined else '' }}"
+  ansible.builtin.command: docker inspect -f '{{ "{{" }}.State.Status{{ "}}" }} {{ "{{" }}if .State.Health{{ "}}" }}{{ "{{" }}.State.Health.Status{{ "}}" }}{{ "{{" }}end{{ "}}" }}' {{ service_name }}
+  register: svc_state
+  changed_when: false
+  until: svc_state.rc == 0 and svc_state.stdout.startswith('running') and ('starting' not in svc_state.stdout)
+  retries: "{{ ((service.verify_timeout | default(600)) / 10) | int }}"
+  delay: 10
+  failed_when: svc_state.rc != 0 or not svc_state.stdout.startswith('running') or 'unhealthy' in svc_state.stdout
+  tags: [verify]
+
+- name: "{{ service_name }}: runs the locked image"
+  ansible.builtin.command: docker inspect -f '{{ "{{" }}.Config.Image{{ "}}" }}' {{ service_name }}
+  register: svc_image
+  changed_when: false
+  failed_when: svc_image.stdout != hw_lock.images[service_name].pinned
+  when: service.compose_file is not defined
+  tags: [verify]
+
+- name: "{{ service_name }}: checks"
+  ansible.builtin.include_role:
+    name: hw-checks
+  vars:
+    check: "{{ svc_check }}"
+    check_port: "{{ service | hw_first_port }}"
+    check_timeout: "{{ service.verify_timeout | default(600) }}"
+  loop: "{{ service.verify | default([]) }}"
+  loop_control:
+    loop_var: svc_check

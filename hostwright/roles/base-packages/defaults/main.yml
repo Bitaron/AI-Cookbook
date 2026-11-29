@@ -1,0 +1,12 @@
+base_packages_default:
+  - ca-certificates
+  - curl
+  - gnupg
+  - git
+  - jq
+  - chrony
+  - tmux
+  - htop
+  - pciutils
+  - python3-venv
+  - unattended-upgrades

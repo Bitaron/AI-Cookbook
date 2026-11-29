@@ -1,0 +1,12 @@
+# Podman with Quadlet (systemd-managed containers). Ubuntu 24.04 ships Podman 4.9, which supports Quadlet.
+- name: Podman is installed
+  ansible.builtin.apt:
+    name: [podman]
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+
+- name: Hold Podman (upgrades only through a plan)
+  ansible.builtin.dpkg_selections:
+    name: podman
+    selection: hold

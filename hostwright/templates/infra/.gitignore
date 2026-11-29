@@ -1,0 +1,3 @@
+*.retry
+vault-pass*
+*.decrypted.yml

@@ -1,0 +1,51 @@
+# Managed by hostwright (service {{ service_name }} on {{ inventory_hostname }}). Do not edit on the server.
+name: {{ service_name }}
+services:
+  {{ service_name }}:
+    image: {{ hw_lock.images[service_name].pinned }}
+    container_name: {{ service_name }}
+    restart: {{ service.restart | default('unless-stopped') }}
+    labels:
+      io.hostwright.managed: "true"
+{% if service.ports | default([]) %}
+    ports:
+{% for p in service.ports %}
+      - "{{ p }}"
+{% endfor %}
+{% endif %}
+{% if service.env | default({}) %}
+    environment:
+{% for k, v in service.env.items() %}
+      {{ k }}: {{ v | string | to_json }}
+{% endfor %}
+{% endif %}
+{% if service.secrets | default({}) %}
+    env_file: [secrets.env]
+{% endif %}
+{% if service.mounts | default([]) %}
+    volumes:
+{% for m in service.mounts %}
+      - "{{ hw_manifest.artifacts[m.artifact].path if m.artifact is defined else m.path }}:{{ m.to }}{{ ':ro' if m.ro | default(false) else '' }}"
+{% endfor %}
+{% endif %}
+{% if service.command | default([]) %}
+    command: {{ service.command | map('string') | list | to_json }}
+{% endif %}
+{% if service.ipc is defined %}
+    ipc: {{ service.ipc }}
+{% endif %}
+{% if service.shm_size is defined %}
+    shm_size: "{{ service.shm_size }}"
+{% endif %}
+{% if service.healthcheck is defined %}
+    healthcheck: {{ service.healthcheck | to_json }}
+{% endif %}
+{% if service.gpus is defined %}
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              {{ 'count: all' if service.gpus == 'all' else 'count: ' ~ service.gpus }}
+              capabilities: [gpu]
+{% endif %}

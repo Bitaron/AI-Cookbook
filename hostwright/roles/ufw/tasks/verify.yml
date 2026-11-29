@@ -1,0 +1,55 @@
+- name: Read the firewall state
+  ansible.builtin.command: ufw status verbose
+  register: ufw_status
+  changed_when: false
+
+- name: ufw is active and denies incoming by default
+  ansible.builtin.assert:
+    that:
+      - "'Status: active' in ufw_status.stdout"
+      - "'deny (incoming)' in ufw_status.stdout"
+    quiet: true
+  tags: [verify]
+
+- name: Docker traffic goes through ufw (DOCKER-USER chain, IPv4 and IPv6)
+  ansible.builtin.shell: |
+    iptables -S DOCKER-USER | grep -q ufw-user-forward
+    if ip6tables -S DOCKER-USER >/dev/null 2>&1; then ip6tables -S DOCKER-USER | grep -q ufw6-user-forward; fi
+  changed_when: false
+  when: hw_manifest.runtime == 'docker'
+  tags: [verify]
+
+- name: Allowed ports are reachable from this machine when the manifest allows its address
+  # The controller's address as the server sees it is the SSH client address. Inventory may map ports
+  # (hostwright_port_map: {8000: 18000}) for test VMs behind port forwarding.
+  ansible.builtin.wait_for:
+    host: "{{ ansible_host | default(inventory_hostname) }}"
+    port: "{{ (hostwright_port_map | default({})).get(item.port, item.port) }}"
+    timeout: 5
+  delegate_to: localhost
+  become: false
+  loop: "{{ hw_role_vars.allow | default([]) | rejectattr('port', 'equalto', hw_ssh_port | int) | selectattr('from', 'hw_contains_address', hw_ssh_from) | list }}"
+  loop_control:
+    label: "{{ item.port }} open"
+  when: item.outside_check | default(true)
+  tags: [verify]
+
+- name: Allowed ports are closed to this machine when the manifest doesn't allow its address
+  # An HTTP probe, because NAT/port-forwarding proxies can accept the TCP connection themselves.
+  # Set probe: tcp on an allow entry for non-HTTP services.
+  ansible.builtin.shell: >-
+    {% if item.probe | default('http') == 'tcp' %}
+    timeout 5 bash -c '</dev/tcp/{{ ansible_host | default(inventory_hostname) }}/{{ (hostwright_port_map | default({})).get(item.port, item.port) }}' && echo open || echo closed
+    {% else %}
+    code=$(curl -s -m 5 -o /dev/null -w '%{http_code}' http://{{ ansible_host | default(inventory_hostname) }}:{{ (hostwright_port_map | default({})).get(item.port, item.port) }}/); [ "$code" = 000 ] && echo closed || echo "open (HTTP $code)"
+    {% endif %}
+  register: ufw_closed
+  changed_when: false
+  failed_when: ufw_closed.stdout != 'closed'
+  delegate_to: localhost
+  become: false
+  loop: "{{ hw_role_vars.allow | default([]) | rejectattr('port', 'equalto', hw_ssh_port | int) | rejectattr('from', 'hw_contains_address', hw_ssh_from) | list }}"
+  loop_control:
+    label: "{{ item.port }} closed"
+  when: item.outside_check | default(true)
+  tags: [verify]

@@ -1,0 +1,3 @@
+hf_hub_version: "2.5.0"
+hf_cli_venv: /opt/hostwright/hf-cli
+hf_download_timeout: 21600   # seconds; 6 h for very large models on slow links

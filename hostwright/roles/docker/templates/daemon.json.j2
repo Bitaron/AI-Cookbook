@@ -1,0 +1,6 @@
+{{ ({
+  'log-driver': 'json-file',
+  'log-opts': {'max-size': '50m', 'max-file': '5'},
+  'live-restore': true
+} | combine({'runtimes': {'nvidia': {'path': 'nvidia-container-runtime', 'args': []}}} if 'nvidia-container-toolkit' in hw_base_roles else {})
+  | combine(hw_role_vars.daemon | default({}), recursive=true)) | to_nice_json }}

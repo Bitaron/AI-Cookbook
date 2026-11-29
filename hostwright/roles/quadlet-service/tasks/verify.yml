@@ -1,0 +1,26 @@
+- name: "{{ service_name }}: unit is active"
+  ansible.builtin.command: systemctl is-active {{ service_name }}.service
+  register: q_state
+  changed_when: false
+  until: q_state.stdout == 'active'
+  retries: 30
+  delay: 5
+  tags: [verify]
+
+- name: "{{ service_name }}: runs the locked image"
+  ansible.builtin.command: podman inspect -f '{{ "{{" }}.ImageName{{ "}}" }}' {{ service_name }}
+  register: q_image
+  changed_when: false
+  failed_when: q_image.stdout != hw_lock.images[service_name].pinned
+  tags: [verify]
+
+- name: "{{ service_name }}: checks"
+  ansible.builtin.include_role:
+    name: hw-checks
+  vars:
+    check: "{{ svc_check }}"
+    check_port: "{{ service | hw_first_port }}"
+    check_timeout: "{{ service.verify_timeout | default(600) }}"
+  loop: "{{ service.verify | default([]) }}"
+  loop_control:
+    loop_var: svc_check

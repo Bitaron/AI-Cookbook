@@ -1,0 +1,43 @@
+# hw_role_vars: { packages: [extra packages], timezone: "Asia/Dhaka" (left alone if unset) }
+- name: Refresh apt package lists (metadata only; also during a dry run, so the plan sees real package versions)
+  ansible.builtin.apt:
+    update_cache: true
+    cache_valid_time: 3600
+  check_mode: false
+  changed_when: false
+
+- name: Base packages are installed
+  ansible.builtin.apt:
+    name: "{{ base_packages_default + (hw_role_vars.packages | default([])) }}"
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+  register: base_pkgs
+
+- name: Time zone
+  community.general.timezone:
+    name: "{{ hw_role_vars.timezone }}"
+  when: hw_role_vars.timezone is defined
+
+- name: Time sync (chrony) runs
+  ansible.builtin.systemd_service:
+    name: chrony
+    enabled: true
+    state: started
+  when: not (ansible_check_mode and base_pkgs is changed)
+
+- name: Automatic security updates never reboot and never touch pinned GPU or container packages
+  ansible.builtin.copy:
+    dest: /etc/apt/apt.conf.d/52hostwright-unattended-upgrades
+    mode: "0644"
+    content: |
+      // Managed by hostwright. Driver, container and runtime packages change only through a reviewed plan.
+      Unattended-Upgrade::Automatic-Reboot "false";
+      Unattended-Upgrade::Package-Blacklist {
+          "nvidia-";
+          "libnvidia-";
+          "docker-ce";
+          "containerd.io";
+          "nvidia-container-toolkit";
+          "podman";
+      };

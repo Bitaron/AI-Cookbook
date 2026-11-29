@@ -1,0 +1,61 @@
+# hw_role_vars: { version: "1.18.0-1" }   (optional apt version pin)
+- name: Keyring directory
+  ansible.builtin.file:
+    path: /etc/apt/keyrings
+    state: directory
+    mode: "0755"
+
+- name: NVIDIA container toolkit signing key
+  ansible.builtin.get_url:
+    url: https://nvidia.github.io/libnvidia-container/gpgkey
+    dest: /etc/apt/keyrings/nvidia-container-toolkit.asc
+    mode: "0644"
+
+- name: NVIDIA container toolkit apt repository
+  ansible.builtin.deb822_repository:
+    name: nvidia-container-toolkit
+    types: deb
+    uris: "https://nvidia.github.io/libnvidia-container/stable/deb/{{ 'amd64' if ansible_architecture == 'x86_64' else 'arm64' }}"
+    suites: /
+    signed_by: /etc/apt/keyrings/nvidia-container-toolkit.asc
+  register: nct_repo
+
+- name: Refresh apt after adding the repository
+  ansible.builtin.apt:
+    update_cache: true
+  when: nct_repo is changed and not ansible_check_mode
+
+- name: NVIDIA container toolkit
+  ansible.builtin.apt:
+    name: "nvidia-container-toolkit{{ '=' ~ hw_role_vars.version if hw_role_vars.version is defined else '' }}"
+    state: present
+  when: not (ansible_check_mode and nct_repo is changed)
+
+- name: NVIDIA container toolkit (would be installed from the new repository)
+  ansible.builtin.debug:
+    msg: would install nvidia-container-toolkit
+  changed_when: true
+  when: ansible_check_mode and nct_repo is changed
+
+- name: Hold the toolkit (changes only through a plan)
+  ansible.builtin.dpkg_selections:
+    name: nvidia-container-toolkit
+    selection: hold
+  when: not (ansible_check_mode and nct_repo is changed)
+
+- name: CDI spec for Podman (GPU devices as nvidia.com/gpu=all)
+  ansible.builtin.shell: |
+    before=$(sha256sum /etc/cdi/nvidia.yaml 2>/dev/null | cut -d' ' -f1)
+    nvidia-ctk cdi generate --output=/etc/cdi/nvidia.yaml >/dev/null 2>&1
+    after=$(sha256sum /etc/cdi/nvidia.yaml | cut -d' ' -f1)
+    [ "$before" = "$after" ] && echo unchanged || echo changed
+  register: nct_cdi
+  changed_when: "'changed' == nct_cdi.stdout"
+  when: hw_manifest.runtime == 'podman' and not ansible_check_mode
+
+- name: Docker picks up the nvidia runtime
+  ansible.builtin.systemd_service:
+    name: docker
+    state: restarted
+  when: hw_manifest.runtime == 'docker' and not ansible_check_mode and (nct_repo is changed)
+  tags: [risk_restart]

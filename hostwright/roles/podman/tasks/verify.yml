@@ -1,0 +1,4 @@
+- name: Podman answers
+  ansible.builtin.command: podman info --format '{{ "{{" }}.Version.Version{{ "}}" }}'
+  changed_when: false
+  tags: [verify]

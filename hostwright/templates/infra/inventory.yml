@@ -1,0 +1,6 @@
+# Ansible inventory: how hostwright reaches each server (SSH key login + passwordless sudo).
+all:
+  hosts:
+    example-01:
+      ansible_host: 192.0.2.10
+      ansible_user: admin

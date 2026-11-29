@@ -1,0 +1,4 @@
+- name: The container toolkit sees the GPU
+  ansible.builtin.command: nvidia-container-cli info
+  changed_when: false
+  tags: [verify]

@@ -1,0 +1,77 @@
+# Fast checks that the deployment happened correctly. Every check runs; the CLI reads the results.
+- name: hostwright verify
+  hosts: "{{ target }}"
+  gather_facts: true
+  become: true
+  ignore_errors: true
+  vars:
+    hw_manifest: "{{ hostwright.manifest }}"
+    hw_lock: "{{ hostwright.lock | default({}, true) }}"
+    hw_vault: "{{ vault | default({}, true) }}"
+    hw_base_roles: "{{ hostwright.base | map(attribute='role') | list }}"
+  pre_tasks:
+    - name: Address this machine connects from (as the server sees it)
+      ansible.builtin.shell: echo "$SSH_CONNECTION"
+      become: false
+      register: hw_ssh_from_raw
+      changed_when: false
+      check_mode: false
+    - name: Remember it
+      ansible.builtin.set_fact:
+        hw_ssh_from: "{{ hw_ssh_from_raw.stdout.split()[0] }}"
+        hw_ssh_port: "{{ hw_ssh_from_raw.stdout.split()[3] | int }}"   # sshd's port on the server (not a forwarded one)
+  tasks:
+    - name: "Verify base: {{ hw_item.role }}"
+      ansible.builtin.include_role:
+        name: "{{ hw_item.role }}"
+        tasks_from: verify
+      vars:
+        hw_role_vars: "{{ hw_item.vars | default({}, true) }}"
+      loop: "{{ hostwright.base | selectattr('role', 'in', hostwright.verify_roles | default([])) | list }}"
+      loop_control:
+        loop_var: hw_item
+        label: "{{ hw_item.role }}"
+
+    - name: "Verify artifact: {{ hw_item.key }}"
+      ansible.builtin.include_role:
+        name: hf-model
+        tasks_from: verify
+      vars:
+        artifact_name: "{{ hw_item.key }}"
+        artifact: "{{ hw_item.value }}"
+        artifact_lock: "{{ hw_lock.artifacts[hw_item.key] }}"
+      loop: "{{ hw_manifest.artifacts | default({}, true) | dict2items }}"
+      loop_control:
+        loop_var: hw_item
+        label: "{{ hw_item.key }}"
+
+    - name: "Verify service: {{ hw_item.key }}"
+      ansible.builtin.include_role:
+        name: "{{ 'compose-service' if hw_manifest.runtime == 'docker' else 'quadlet-service' }}"
+        tasks_from: verify
+      vars:
+        service_name: "{{ hw_item.key }}"
+        service: "{{ hw_item.value }}"
+      loop: "{{ hw_manifest.services | default({}, true) | dict2items }}"
+      loop_control:
+        loop_var: hw_item
+        label: "{{ hw_item.key }}"
+
+    - name: "Host check"
+      ansible.builtin.include_role:
+        name: hw-checks
+      vars:
+        check: "{{ hw_check }}"
+        check_port: null
+        check_timeout: 30
+      loop: "{{ hw_manifest.verify | default([], true) }}"
+      loop_control:
+        loop_var: hw_check
+
+    - name: Egress is closed (manifest says setup-only)
+      ansible.builtin.shell: curl -sS -m 8 -o /dev/null https://download.docker.com/
+      register: hw_egress
+      changed_when: false
+      failed_when: hw_egress.rc == 0
+      when: hw_manifest.egress | default('open') == 'setup-only'
+      tags: [verify, verify_warn]

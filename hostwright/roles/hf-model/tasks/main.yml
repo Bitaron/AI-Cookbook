@@ -1,0 +1,75 @@
+# Downloads a Hugging Face model at the commit pinned in the lock file, checks every LFS file's sha256,
+# and skips everything when the same commit is already on disk.
+- name: "{{ artifact_name }}: the lock file pins a commit"
+  ansible.builtin.assert:
+    that: artifact_lock.commit is defined
+    fail_msg: "No locked commit for artifact {{ artifact_name }}. Run: hostwright plan {{ inventory_hostname }}"
+    quiet: true
+
+- name: "{{ artifact_name }}: what is on disk"
+  ansible.builtin.slurp:
+    src: "{{ artifact.path }}/.hostwright-artifact.json"
+  register: hf_marker
+  failed_when: false
+
+- name: "{{ artifact_name }}: decide"
+  ansible.builtin.set_fact:
+    hf_have: "{{ (hf_marker.content | b64decode | from_json).commit if hf_marker.content is defined else 'none' }}"
+
+- name: "{{ artifact_name }}: download {{ artifact.source }}@{{ artifact_lock.commit[:12] }} ({{ (artifact_lock.total_bytes / 1e9) | round(1) }} GB)"
+  when: hf_have != artifact_lock.commit
+  block:
+    - name: "{{ artifact_name }}: target directory"
+      ansible.builtin.file:
+        path: "{{ artifact.path }}"
+        state: directory
+        mode: "0755"
+
+    - name: "{{ artifact_name }}: Hugging Face CLI {{ hf_hub_version }}"
+      ansible.builtin.pip:
+        name: "huggingface_hub[hf_xet]=={{ hf_hub_version }}"
+        virtualenv: "{{ hf_cli_venv }}"
+        virtualenv_command: python3 -m venv
+
+    - name: "{{ artifact_name }}: download (would fetch {{ (artifact_lock.total_bytes / 1e9) | round(1) }} GB)"
+      ansible.builtin.debug:
+        msg: "would download {{ artifact_lock.files | length }} files to {{ artifact.path }}"
+      changed_when: true
+      when: ansible_check_mode
+
+    - name: "{{ artifact_name }}: download"
+      ansible.builtin.command:
+        argv: ["{{ hf_cli_venv }}/bin/hf", "download", "{{ artifact.source | regex_replace('^hf://', '') }}",
+               "--revision", "{{ artifact_lock.commit }}", "--local-dir", "{{ artifact.path }}"]
+      environment:
+        HF_TOKEN: "{{ (artifact.token | hw_vault(hw_vault)) if artifact.token is defined else '' }}"
+        HF_HUB_DISABLE_PROGRESS_BARS: "1"
+        HF_HUB_DISABLE_TELEMETRY: "1"
+      async: "{{ hf_download_timeout }}"
+      poll: 30
+      no_log: "{{ artifact.token is defined }}"
+      when: not ansible_check_mode
+
+    - name: "{{ artifact_name }}: checksum list from the lock"
+      ansible.builtin.copy:
+        dest: "{{ artifact.path }}/.hostwright-sha256"
+        mode: "0644"
+        content: |
+          {% for f in artifact_lock.files if f.sha256 is defined %}
+          {{ f.sha256 }}  {{ f.path }}
+          {% endfor %}
+      when: not ansible_check_mode
+
+    - name: "{{ artifact_name }}: every file matches its sha256"
+      ansible.builtin.command: sha256sum --check --quiet .hostwright-sha256
+      args:
+        chdir: "{{ artifact.path }}"
+      changed_when: false
+      when: not ansible_check_mode
+
+    - name: "{{ artifact_name }}: record the commit on disk"
+      ansible.builtin.copy:
+        dest: "{{ artifact.path }}/.hostwright-artifact.json"
+        mode: "0644"
+        content: "{{ {'source': artifact.source, 'commit': artifact_lock.commit, 'files': artifact_lock.files | length} | to_nice_json }}\n"
+      when: not ansible_check_mode

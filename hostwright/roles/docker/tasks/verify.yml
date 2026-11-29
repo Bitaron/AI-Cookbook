@@ -1,0 +1,9 @@
+- name: Docker answers
+  ansible.builtin.command: docker info --format '{{ "{{" }}.ServerVersion{{ "}}" }}'
+  changed_when: false
+  tags: [verify]
+
+- name: Compose v2 plugin works
+  ansible.builtin.command: docker compose version
+  changed_when: false
+  tags: [verify]

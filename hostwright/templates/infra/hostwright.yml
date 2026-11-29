@@ -1,0 +1,3 @@
+# hostwright settings for this infra folder.
+plugin_version: "0.1.0"          # the hostwright version this folder was last planned with; upgrade in its own commit
+vault_password_file: ~/.config/hostwright/vault-pass   # outside the repo, mode 600

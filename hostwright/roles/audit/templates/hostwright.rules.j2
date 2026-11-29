@@ -1,0 +1,24 @@
+## Managed by hostwright. Records who changed what on this server, including changes made outside hostwright.
+## Search: sudo ausearch --input-logs -k hostwright-exec -i    |   sudo ausearch --input-logs -k hostwright-firewall -i
+## Commands run by logged-in people (auid >= 1000). Containers and system services have no login uid.
+-a always,exit -F arch=b64 -S execve -F auid>=1000 -F auid!=unset -k hostwright-exec
+-a always,exit -F arch=b32 -S execve -F auid>=1000 -F auid!=unset -k hostwright-exec
+## Writes to the files hostwright manages
+-w /etc/ufw/ -p wa -k hostwright-firewall
+-w /etc/docker/ -p wa -k hostwright-runtime
+-w /etc/containers/ -p wa -k hostwright-runtime
+-w /etc/apt/sources.list.d/ -p wa -k hostwright-apt
+-w /etc/apt/keyrings/ -p wa -k hostwright-apt
+-w /etc/modprobe.d/ -p wa -k hostwright-kernel
+-w /etc/hostwright/ -p wa -k hostwright-state
+-w /opt/hostwright/ -p wa -k hostwright-services
+## Access control
+-w /etc/sudoers -p wa -k hostwright-sudo
+-w /etc/sudoers.d/ -p wa -k hostwright-sudo
+-w /etc/ssh/sshd_config -p wa -k hostwright-ssh
+-w /etc/ssh/sshd_config.d/ -p wa -k hostwright-ssh
+-w /etc/passwd -p wa -k hostwright-identity
+-w /etc/group -p wa -k hostwright-identity
+{% for p in hw_role_vars.watch | default([]) %}
+-w {{ p }} -p wa -k hostwright-extra
+{% endfor %}
