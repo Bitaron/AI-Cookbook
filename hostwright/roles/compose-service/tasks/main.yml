@@ -1,0 +1,57 @@
+# One Compose project per service in /opt/hostwright/<service>/, image pinned by the digest in the lock file.
+- name: "{{ service_name }}: is it deployed already?"
+  ansible.builtin.stat:
+    path: "/opt/hostwright/{{ service_name }}/compose.yaml"
+  register: svc_existing
+
+- name: "{{ service_name }}: decide how to dry-run"
+  ansible.builtin.set_fact:
+    svc_dry_new: "{{ ansible_check_mode and (not svc_existing.stat.exists or (lookup('ansible.builtin.vars', 'docker_repo', default={}) is changed)) }}"
+
+- name: "{{ service_name }}: project directory"
+  ansible.builtin.file:
+    path: "/opt/hostwright/{{ service_name }}"
+    state: directory
+    mode: "0750"
+
+- name: "{{ service_name }}: compose file"
+  ansible.builtin.template:
+    src: compose.yaml.j2
+    dest: "/opt/hostwright/{{ service_name }}/compose.yaml"
+    mode: "0640"
+  when: service.compose_file is not defined
+
+- name: "{{ service_name }}: compose file (brought by the infra repo)"
+  ansible.builtin.copy:
+    src: "{{ hostwright.infra }}/{{ service.compose_file }}"
+    dest: "/opt/hostwright/{{ service_name }}/compose.yaml"
+    mode: "0640"
+  when: service.compose_file is defined
+
+- name: "{{ service_name }}: secrets file (contents hidden)"
+  ansible.builtin.copy:
+    dest: "/opt/hostwright/{{ service_name }}/secrets.env"
+    mode: "0600"
+    content: |
+      {% for k, ref in (service.secrets | default({})).items() %}
+      {{ k }}={{ ref | hw_vault(hw_vault) }}
+      {% endfor %}
+  no_log: true
+  when: (service.secrets | default({})) | length > 0
+
+- name: "{{ service_name }}: container is up with the locked image"
+  community.docker.docker_compose_v2:
+    project_src: "/opt/hostwright/{{ service_name }}"
+    state: present
+    pull: missing
+    remove_orphans: true
+    wait: false
+  register: compose_up
+  when: not svc_dry_new
+  tags: [risk_restart]
+
+- name: "{{ service_name }}: container would be created"
+  ansible.builtin.debug:
+    msg: "would start {{ service_name }} from {{ hw_lock.images[service_name].pinned | default(service.compose_file) }}"
+  changed_when: true
+  when: svc_dry_new

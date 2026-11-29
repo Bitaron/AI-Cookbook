@@ -1,0 +1,5 @@
+{
+  "name": "hostwright",
+  "version": "0.1.0",
+  "description": "Set up or update a server and deploy services through a reviewed plan: per-server manifest and lock file, Ansible dry run, your approval, apply, fast verification, and a full run record in git."
+}

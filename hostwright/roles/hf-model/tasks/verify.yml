@@ -1,0 +1,15 @@
+- name: "{{ artifact_name }}: the locked commit is on disk"
+  ansible.builtin.shell: jq -r .commit {{ artifact.path }}/.hostwright-artifact.json
+  register: hf_v
+  changed_when: false
+  failed_when: hf_v.stdout != artifact_lock.commit
+  tags: [verify]
+
+- name: "{{ artifact_name }}: all {{ artifact_lock.files | length }} files are present with the locked sizes"
+  ansible.builtin.shell: |
+    cd {{ artifact.path | quote }}
+    {% for f in artifact_lock.files %}
+    [ "$(stat -c %s {{ f.path | quote }} 2>/dev/null)" = "{{ f.size }}" ] || { echo "missing or wrong size: {{ f.path }}"; exit 1; }
+    {% endfor %}
+  changed_when: false
+  tags: [verify]

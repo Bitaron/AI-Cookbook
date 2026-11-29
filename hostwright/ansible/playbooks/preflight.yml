@@ -1,0 +1,117 @@
+# Read-only checks before any plan. Changes nothing on the server.
+- name: hostwright preflight
+  hosts: "{{ target }}"
+  gather_facts: true
+  become: true
+  vars:
+    hw_manifest: "{{ hostwright.manifest }}"
+    hw_lock: "{{ hostwright.lock | default({}, true) }}"
+    hw_base_roles: "{{ hostwright.base | map(attribute='role') | list }}"
+  pre_tasks:
+    - name: Address this machine connects from (as the server sees it)
+      ansible.builtin.shell: echo "$SSH_CONNECTION"
+      become: false
+      register: hw_ssh_from_raw
+      changed_when: false
+      check_mode: false
+    - name: Remember it
+      ansible.builtin.set_fact:
+        hw_ssh_from: "{{ hw_ssh_from_raw.stdout.split()[0] }}"
+        hw_ssh_port: "{{ hw_ssh_from_raw.stdout.split()[3] | int }}"   # sshd's port on the server (not a forwarded one)
+  tasks:
+    - name: Operating system is Ubuntu 24.04
+      ansible.builtin.assert:
+        that:
+          - ansible_distribution == 'Ubuntu'
+          - ansible_distribution_version == '24.04'
+        fail_msg: >-
+          {{ inventory_hostname }} runs {{ ansible_distribution }} {{ ansible_distribution_version }}.
+          hostwright v1 supports Ubuntu 24.04 only: reinstall the server with Ubuntu 24.04 LTS.
+        quiet: true
+
+    - name: Passwordless sudo works
+      ansible.builtin.command: id -u
+      register: hw_sudo
+      changed_when: false
+      failed_when: hw_sudo.stdout != '0'
+
+    - name: Read the hostwright marker from the last apply
+      ansible.builtin.slurp:
+        src: /etc/hostwright/state.json
+      register: hw_marker
+      failed_when: false
+
+    - name: Secure Boot state
+      ansible.builtin.shell: |
+        if [ ! -d /sys/firmware/efi ]; then echo "legacy BIOS (no Secure Boot)";
+        elif command -v mokutil >/dev/null; then mokutil --sb-state 2>&1 | head -1;
+        else echo "unknown (mokutil missing)"; fi
+      register: hw_sb
+      changed_when: false
+
+    - name: NVIDIA GPUs on the PCI bus
+      ansible.builtin.shell: |
+        for d in /sys/bus/pci/devices/*; do
+          [ "$(cat $d/vendor)" = "0x10de" ] && [ "$(cut -c1-6 $d/class)" = "0x0300" -o "$(cut -c1-6 $d/class)" = "0x0302" ] && echo "$(basename $d) $(cat $d/device)"
+        done; true
+      register: hw_gpus
+      changed_when: false
+
+    - name: Loaded NVIDIA driver
+      ansible.builtin.shell: cat /proc/driver/nvidia/version 2>/dev/null | head -1 || true
+      register: hw_drv
+      changed_when: false
+
+    - name: Internet access (needed while applying)
+      ansible.builtin.shell: curl -sS -m 10 -o /dev/null -w '%{http_code}' https://download.docker.com/ || echo none
+      register: hw_net
+      changed_when: false
+
+    - name: NVIDIA roles need an NVIDIA GPU
+      ansible.builtin.assert:
+        that: hw_gpus.stdout | length > 0
+        fail_msg: "The manifest installs NVIDIA software but no NVIDIA GPU is on the PCI bus."
+        quiet: true
+      when: "'nvidia-driver' in hw_base_roles or 'nvidia-container-toolkit' in hw_base_roles"
+
+    - name: Your SSH address stays allowed by the firewall
+      vars:
+        hw_ufw: "{{ (hostwright.base | selectattr('role', 'equalto', 'ufw') | first | default({'vars': {}})).vars | default({}, true) }}"
+        hw_ssh_cidrs: "{{ (hw_ufw.allow | default([]) | selectattr('port', 'equalto', hw_ssh_port | int) | map(attribute='from') | flatten) }}"
+      ansible.builtin.assert:
+        that: (hw_ssh_from) | in_any_cidr(hw_ssh_cidrs)
+        fail_msg: >-
+          You connect from {{ hw_ssh_from }}, which is not in the ufw allow list for port
+          {{ hw_ssh_port }} ({{ hw_ssh_cidrs | join(', ') or 'empty' }}). Applying would lock you out. Add your address
+          range to the ufw 'allow' entry for port {{ hw_ssh_port }} in the manifest.
+        quiet: true
+      when: "'ufw' in hw_base_roles"
+
+    - name: Write preflight facts to the run record
+      vars:
+        hw_marker_data: "{{ (hw_marker.content | b64decode | from_json) if hw_marker.content is defined else {} }}"
+        hw_art_paths: "{{ (hw_manifest.artifacts | default({}, true)).values() | map(attribute='path') | list }}"
+        hw_warnings: >-
+          {{ ([] if hw_net.stdout not in ['none', '000'] else ['no internet access: apply needs it to download packages, images and models'])
+             + ([] if (ansible_memtotal_mb / 1024) >= 2 else ['less than 2 GB RAM']) }}
+      ansible.builtin.copy:
+        dest: "{{ hostwright.run_dir }}/preflight.json"
+        mode: "0644"
+        content: >-
+          {{ {
+            'os': ansible_distribution ~ ' ' ~ ansible_distribution_version,
+            'kernel': ansible_kernel,
+            'secure_boot': ('enabled' if 'enabled' in hw_sb.stdout else ('disabled' if 'disabled' in hw_sb.stdout else hw_sb.stdout)),
+            'disk_free_gb': ((ansible_mounts | hw_mount_for('/')).size_available / 1e9) | round(1),
+            'data_disk_free_gb': dict(hw_art_paths | zip(hw_art_paths | map('hw_free_gb', ansible_mounts))),
+            'memory_gb': (ansible_memtotal_mb / 1024) | round(1),
+            'gpus': hw_gpus.stdout_lines | length,
+            'nvidia_driver': hw_drv.stdout or 'not loaded',
+            'internet': hw_net.stdout not in ['none', '000'],
+            'ssh_from': hw_ssh_from,
+            'marker': hw_marker_data,
+            'warnings': hw_warnings,
+          } | to_nice_json }}
+      delegate_to: localhost
+      become: false
+      check_mode: false

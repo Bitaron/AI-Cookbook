@@ -1,0 +1,121 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/Bitaron/AI-Cookbook/hostwright/schema/manifest.schema.json",
+  "title": "hostwright server manifest (servers/<host>.yml)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["host", "os", "runtime"],
+  "properties": {
+    "host": {"type": "string", "pattern": "^[a-z0-9][a-z0-9-]*$", "description": "Must equal the file name and the inventory host name."},
+    "description": {"type": "string"},
+    "os": {"enum": ["ubuntu-24.04"], "description": "v1 supports Ubuntu 24.04 only."},
+    "throwaway": {"type": "boolean", "default": false, "description": "true lets Claude apply without asking. Only for test machines."},
+    "runtime": {"enum": ["docker", "podman"]},
+    "egress": {"enum": ["open", "setup-only"], "default": "open", "description": "setup-only: verify warns while the host can still reach the internet."},
+    "adr": {"type": "array", "items": {"type": "string"}, "description": "Decision records this manifest implements."},
+    "base": {
+      "type": "array",
+      "description": "Roles applied in order. A string, or a one-key map {role: {vars}}.",
+      "items": {
+        "oneOf": [
+          {"type": "string"},
+          {"type": "object", "minProperties": 1, "maxProperties": 1, "additionalProperties": {"type": ["object", "null"]}}
+        ]
+      }
+    },
+    "artifacts": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["source", "path"],
+        "properties": {
+          "source": {"type": "string", "pattern": "^hf://[^/]+/[^/]+$"},
+          "revision": {"type": "string", "default": "main"},
+          "path": {"type": "string", "pattern": "^/"},
+          "token": {"type": "string", "pattern": "^vault:[A-Za-z0-9_]+$", "description": "Hugging Face token for gated models."}
+        }
+      }
+    },
+    "services": {
+      "type": "object",
+      "additionalProperties": {"$ref": "#/$defs/service"}
+    },
+    "verify": {"type": "array", "items": {"$ref": "#/$defs/check"}, "description": "Extra host-level checks."}
+  },
+  "$defs": {
+    "service": {
+      "type": "object",
+      "additionalProperties": false,
+      "oneOf": [{"required": ["image"]}, {"required": ["compose_file"]}],
+      "properties": {
+        "image": {"type": "string", "description": "repo:tag. The lock file pins the digest. No 'latest'."},
+        "compose_file": {"type": "string", "description": "Bring-your-own Compose file (docker runtime only), relative to the infra folder. Every image in it must already be pinned by digest."},
+        "gpus": {"oneOf": [{"const": "all"}, {"type": "integer", "minimum": 1}]},
+        "ports": {"type": "array", "items": {"type": "string", "pattern": "^([0-9.]+:)?[0-9]+:[0-9]+(/(tcp|udp))?$"}},
+        "mounts": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["to"],
+            "oneOf": [{"required": ["artifact"]}, {"required": ["path"]}],
+            "properties": {
+              "artifact": {"type": "string"},
+              "path": {"type": "string", "pattern": "^/"},
+              "to": {"type": "string", "pattern": "^/"},
+              "ro": {"type": "boolean", "default": false}
+            }
+          }
+        },
+        "env": {"type": "object", "additionalProperties": {"type": ["string", "number", "boolean"]}},
+        "secrets": {"type": "object", "additionalProperties": {"type": "string", "pattern": "^vault:[A-Za-z0-9_]+$"}},
+        "command": {"type": "array", "items": {"type": ["string", "number"]}},
+        "ipc": {"enum": ["host", "private", "shareable"]},
+        "shm_size": {"type": "string"},
+        "restart": {"enum": ["no", "always", "unless-stopped", "on-failure"], "default": "unless-stopped"},
+        "healthcheck": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["test"],
+          "properties": {
+            "test": {"type": "array", "items": {"type": "string"}},
+            "interval": {"type": "string"},
+            "timeout": {"type": "string"},
+            "retries": {"type": "integer"},
+            "start_period": {"type": "string"}
+          }
+        },
+        "verify": {"type": "array", "items": {"$ref": "#/$defs/check"}},
+        "verify_timeout": {"type": "integer", "default": 600, "description": "Seconds verify waits for the service to become ready (large models load slowly)."}
+      }
+    },
+    "check": {
+      "type": "object",
+      "minProperties": 1,
+      "maxProperties": 1,
+      "properties": {
+        "http": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["path"],
+          "properties": {
+            "port": {"type": "integer"},
+            "path": {"type": "string"},
+            "expect": {"type": "integer", "default": 200},
+            "auth": {"type": "string", "pattern": "^vault:[A-Za-z0-9_]+$", "description": "Send this secret as a Bearer token."},
+            "expect_model": {"type": "string", "description": "An OpenAI-style /v1/models response must list this id."}
+          }
+        },
+        "command": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["run"],
+          "properties": {"run": {"type": "string"}, "expect_rc": {"type": "integer", "default": 0}}
+        },
+        "port_listening": {"type": "integer"}
+      },
+      "additionalProperties": false
+    }
+  }
+}

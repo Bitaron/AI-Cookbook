@@ -1,0 +1,52 @@
+# Read-only snapshot of an existing server, so you can decide what hostwright should own.
+- name: hostwright adopt
+  hosts: "{{ target }}"
+  gather_facts: true
+  become: true
+  tasks:
+    - name: Installed packages
+      ansible.builtin.package_facts:
+    - name: Listening ports
+      ansible.builtin.command: ss -ltnupH
+      register: hw_ss
+      changed_when: false
+    - name: Running containers
+      ansible.builtin.shell: |
+        (command -v docker >/dev/null && docker ps --format '{{ "{{" }}.Names{{ "}}" }} {{ "{{" }}.Image{{ "}}" }} {{ "{{" }}.Ports{{ "}}" }}') ;
+        (command -v podman >/dev/null && podman ps --format '{{ "{{" }}.Names{{ "}}" }} {{ "{{" }}.Image{{ "}}" }} {{ "{{" }}.Ports{{ "}}" }}') ; true
+      register: hw_ctr
+      changed_when: false
+    - name: Firewall
+      ansible.builtin.shell: (ufw status verbose 2>/dev/null || echo "ufw not installed"); true
+      register: hw_fw
+      changed_when: false
+    - name: Enabled services
+      ansible.builtin.shell: systemctl list-unit-files --type=service --state=enabled --no-legend | awk '{print $1}'
+      register: hw_units
+      changed_when: false
+    - name: Users with a login shell
+      ansible.builtin.shell: >-
+        getent passwd | awk -F: '$7 !~ /(nologin|false)$/ {print $1}'
+      register: hw_users
+      changed_when: false
+    - name: Write the snapshot
+      ansible.builtin.copy:
+        dest: "{{ hostwright.facts_file }}"
+        mode: "0644"
+        content: |
+          # Snapshot taken by `hostwright adopt` on {{ ansible_date_time.iso8601 }}. Read-only: nothing was changed.
+          # hostwright never removes anything it did not deploy itself.
+          {{ {
+            'host': inventory_hostname,
+            'os': ansible_distribution ~ ' ' ~ ansible_distribution_version,
+            'kernel': ansible_kernel,
+            'memory_gb': (ansible_memtotal_mb / 1024) | round(1),
+            'listening': hw_ss.stdout_lines,
+            'containers': hw_ctr.stdout_lines,
+            'firewall': hw_fw.stdout_lines,
+            'enabled_services': hw_units.stdout_lines,
+            'login_users': hw_users.stdout_lines,
+            'packages': (ansible_facts.packages | dict2items | map(attribute='key') | sort),
+          } | to_nice_yaml(width=200) }}
+      delegate_to: localhost
+      become: false

@@ -1,0 +1,38 @@
+# Runs one check from a manifest's verify list: http, command or port_listening.
+- name: "http {{ check.http.path }} on port {{ check.http.port | default(check_port) }} returns {{ check.http.expect | default(200) }}"
+  ansible.builtin.uri:
+    url: "http://127.0.0.1:{{ check.http.port | default(check_port) }}{{ check.http.path }}"
+    headers: "{{ {'Authorization': 'Bearer ' ~ (check.http.auth | hw_vault(hw_vault))} if check.http.auth is defined else {} }}"
+    status_code: "{{ check.http.expect | default(200) }}"
+    return_content: true
+  register: chk_http
+  until: chk_http.status == (check.http.expect | default(200) | int)
+  retries: "{{ ((check_timeout | int) / 10) | int }}"
+  delay: 10
+  no_log: "{{ check.http.auth is defined }}"
+  when: check.http is defined
+  tags: [verify]
+
+- name: "http {{ check.http.path | default('') }} lists the model {{ check.http.expect_model | default('') }}"
+  ansible.builtin.assert:
+    that: check.http.expect_model in (chk_http.json.data | default([]) | map(attribute='id') | list)
+    fail_msg: "served models: {{ chk_http.json.data | default([]) | map(attribute='id') | list }}"
+    quiet: true
+  when: check.http is defined and check.http.expect_model is defined
+  tags: [verify]
+
+- name: "command: {{ check.command.run | default('') }}"
+  ansible.builtin.shell: "{{ check.command.run }}"
+  register: chk_cmd
+  changed_when: false
+  failed_when: chk_cmd.rc != (check.command.expect_rc | default(0) | int)
+  when: check.command is defined
+  tags: [verify]
+
+- name: "port {{ check.port_listening | default('') }} is listening"
+  ansible.builtin.wait_for:
+    port: "{{ check.port_listening }}"
+    host: 127.0.0.1
+    timeout: 10
+  when: check.port_listening is defined
+  tags: [verify]

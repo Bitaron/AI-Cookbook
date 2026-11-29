@@ -1,0 +1,11 @@
+- name: auditd is running
+  ansible.builtin.command: systemctl is-active auditd
+  changed_when: false
+  tags: [verify]
+
+- name: hostwright audit rules are loaded
+  ansible.builtin.shell: auditctl -l | grep -c 'hostwright-'
+  register: audit_loaded
+  changed_when: false
+  failed_when: audit_loaded.stdout | int < 10
+  tags: [verify]

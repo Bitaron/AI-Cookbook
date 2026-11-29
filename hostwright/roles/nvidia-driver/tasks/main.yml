@@ -1,0 +1,144 @@
+# hw_role_vars: { branch: "580-server-open" }   (Ubuntu driver branch; "-open" = open kernel modules, required for Blackwell)
+# Installs through `ubuntu-drivers`, which prefers Ubuntu's prebuilt kernel modules signed by Canonical, so Secure Boot
+# normally needs no MOK enrolment. If the module still can't load, the run pauses for a human at the console.
+- name: The driver branch is set
+  ansible.builtin.assert:
+    that: hw_role_vars.branch is defined
+    fail_msg: "nvidia-driver needs a branch, e.g. {nvidia-driver: {branch: 580-server-open}}"
+    quiet: true
+
+- name: Work out package names
+  ansible.builtin.set_fact:
+    nvidia_branch: "{{ hw_role_vars.branch }}"
+    nvidia_driver_pkg: "nvidia-driver-{{ hw_role_vars.branch }}"
+    nvidia_utils_pkg: "nvidia-utils-{{ hw_role_vars.branch | regex_replace('-open$', '') }}"
+    nvidia_min_major: "{{ hw_role_vars.branch | regex_search('^[0-9]+') | int }}"
+
+- name: Is the driver package installed?
+  ansible.builtin.shell: dpkg-query -W -f='${Status}' {{ nvidia_driver_pkg }} 2>/dev/null | grep -q 'install ok installed'
+  register: nvidia_pkg
+  changed_when: false
+  failed_when: false
+  check_mode: false
+
+- name: Does nvidia-smi work now?
+  ansible.builtin.command: nvidia-smi --query-gpu=driver_version --format=csv,noheader
+  register: nvidia_smi_before
+  changed_when: false
+  failed_when: false
+  check_mode: false
+
+- name: ubuntu-drivers tool
+  ansible.builtin.apt:
+    name: [ubuntu-drivers-common, "linux-headers-{{ ansible_kernel }}", mokutil]
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+
+- name: "Install NVIDIA driver {{ nvidia_branch }}"
+  ansible.builtin.command: ubuntu-drivers install --gpgpu nvidia:{{ nvidia_branch }}
+  when: nvidia_pkg.rc != 0 and not ansible_check_mode
+  register: nvidia_install
+  tags: [risk_lockout]
+
+- name: "Install NVIDIA driver {{ nvidia_branch }} (would run ubuntu-drivers install --gpgpu nvidia:{{ nvidia_branch }})"
+  ansible.builtin.debug:
+    msg: "would install {{ nvidia_driver_pkg }} with Ubuntu's signed kernel modules where available"
+  changed_when: true
+  when: nvidia_pkg.rc != 0 and ansible_check_mode
+  tags: [risk_lockout]
+
+- name: nvidia-smi and the user-space tools
+  ansible.builtin.apt:
+    name: "{{ nvidia_utils_pkg }}"
+    state: present
+  when: not (ansible_check_mode and nvidia_pkg.rc != 0)
+
+- name: Hold the driver (changes only through a plan)
+  ansible.builtin.dpkg_selections:
+    name: "{{ item }}"
+    selection: hold
+  loop: ["{{ nvidia_driver_pkg }}", "{{ nvidia_utils_pkg }}"]
+  when: not (ansible_check_mode and nvidia_pkg.rc != 0)
+
+- name: Keep nouveau out
+  ansible.builtin.copy:
+    dest: /etc/modprobe.d/hostwright-blacklist-nouveau.conf
+    mode: "0644"
+    content: |
+      # Managed by hostwright
+      blacklist nouveau
+      options nouveau modeset=0
+  register: nvidia_nouveau
+  tags: [risk_lockout]
+
+- name: Rebuild the initramfs without nouveau
+  ansible.builtin.command: update-initramfs -u
+  when: nvidia_nouveau is changed and not ansible_check_mode
+  tags: [risk_lockout]
+
+- name: Does nvidia-smi work after installing?
+  ansible.builtin.command: nvidia-smi --query-gpu=driver_version --format=csv,noheader
+  register: nvidia_smi_after
+  changed_when: false
+  failed_when: false
+  when: not ansible_check_mode
+
+- name: Secure Boot state
+  ansible.builtin.shell: mokutil --sb-state 2>/dev/null | grep -q 'SecureBoot enabled'
+  register: nvidia_sb
+  changed_when: false
+  failed_when: false
+  check_mode: false
+
+- name: Reboot to load the driver (would happen if the module can't load without it)
+  ansible.builtin.debug:
+    msg: "the host may reboot to load the new driver"
+  changed_when: true
+  when: ansible_check_mode and (nvidia_pkg.rc != 0 or nvidia_smi_before.rc != 0)
+  tags: [risk_reboot, risk_lockout]
+
+- name: Reboot to load the driver
+  ansible.builtin.reboot:
+    msg: "hostwright: reboot to load the NVIDIA driver"
+    reboot_timeout: 900
+  when: not ansible_check_mode and nvidia_smi_after.rc != 0
+  register: nvidia_reboot
+  tags: [risk_reboot, risk_lockout]
+
+- name: Does nvidia-smi work after the reboot?
+  ansible.builtin.command: nvidia-smi --query-gpu=driver_version --format=csv,noheader
+  register: nvidia_smi_final
+  changed_when: false
+  failed_when: false
+  when: nvidia_reboot is changed
+
+- name: Secure Boot blocks the driver - a person at the console must enrol the signing key
+  ansible.builtin.fail:
+    msg: |
+      HOSTWRIGHT_HUMAN_STEP: The NVIDIA kernel module does not load and Secure Boot is on, so the firmware rejects
+      the module's signing key. Someone at the server console has to do this once:
+        1. Over SSH: sudo mokutil --import {{ nvidia_mok_cert }}   (choose a one-time password and remember it)
+        2. At the console: sudo reboot. At the blue "MOK management" screen choose
+           Enroll MOK -> Continue -> Yes, type the one-time password, then Reboot.
+        3. Check over SSH: nvidia-smi
+      (Alternative: switch Secure Boot off in the firmware setup.)
+  when:
+    - nvidia_reboot is changed
+    - nvidia_smi_final.rc != 0
+    - nvidia_sb.rc == 0
+  tags: [human_step]
+
+- name: The driver loads
+  ansible.builtin.assert:
+    that: nvidia_smi_final.rc == 0
+    fail_msg: "nvidia-smi still fails after the reboot: {{ nvidia_smi_final.stdout }} {{ nvidia_smi_final.stderr | default('') }}"
+    quiet: true
+  when: nvidia_reboot is changed
+
+- name: nvidia-persistenced keeps the GPU initialised
+  ansible.builtin.systemd_service:
+    name: nvidia-persistenced
+    enabled: true
+    state: started
+  when: not (ansible_check_mode and nvidia_pkg.rc != 0)

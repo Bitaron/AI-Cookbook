@@ -1,0 +1,63 @@
+# Removes services and artifacts hostwright deployed earlier that the manifest no longer lists (never anything else),
+# then writes /etc/hostwright/state.json so the next plan can tell what was applied and detect drift.
+- name: Previous state
+  ansible.builtin.slurp:
+    src: /etc/hostwright/state.json
+  register: st_prev_raw
+  failed_when: false
+
+- name: What to remove
+  ansible.builtin.set_fact:
+    st_prev: "{{ (st_prev_raw.content | b64decode | from_json) if st_prev_raw.content is defined else {} }}"
+    st_services_now: "{{ (hw_manifest.services | default({}, true)).keys() | list }}"
+
+- name: Remove a service no longer in the manifest
+  community.docker.docker_compose_v2:
+    project_src: "/opt/hostwright/{{ item }}"
+    state: absent
+  loop: "{{ (st_prev.services | default([])) | difference(st_services_now) }}"
+  when: (st_prev.runtime | default('docker')) == 'docker'
+  tags: [risk_remove]
+
+- name: Remove a Podman service no longer in the manifest
+  ansible.builtin.file:
+    path: "/etc/containers/systemd/{{ item }}.container"
+    state: absent
+  loop: "{{ (st_prev.services | default([])) | difference(st_services_now) }}"
+  when: (st_prev.runtime | default('docker')) == 'podman'
+  tags: [risk_remove]
+
+- name: Remove the removed services' project folders
+  ansible.builtin.file:
+    path: "/opt/hostwright/{{ item }}"
+    state: absent
+  loop: "{{ (st_prev.services | default([])) | difference(st_services_now) }}"
+  tags: [risk_remove]
+
+- name: Package versions now installed (for the record)
+  ansible.builtin.shell: dpkg-query -W -f='${Package}=${Version}\n' 'nvidia-driver-*' 'nvidia-utils-*' 'nvidia-container-toolkit' 'docker-ce' 'docker-compose-plugin' 'containerd.io' 'podman' 'auditd' 'ufw' 2>/dev/null | grep -v '=$' || true
+  register: st_pkgs
+  changed_when: false
+  check_mode: false
+
+- name: Record what was applied
+  ansible.builtin.copy:
+    dest: /etc/hostwright/state.json
+    mode: "0644"
+    content: >-
+      {{ {
+        'host': inventory_hostname,
+        'run_id': hostwright.run_id,
+        'plan_hash': hostwright.plan_hash,
+        'infra_commit': hostwright.infra_commit,
+        'plugin_version': hostwright.plugin_version,
+        'approved_by': hostwright.approved_by | default('unknown'),
+        'applied_at': now(utc=true).isoformat(),
+        'runtime': hw_manifest.runtime,
+        'services': st_services_now,
+        'images': (hw_lock.images | default({})) | dict2items | map(attribute='value.pinned') | list,
+        'artifacts': (hw_lock.artifacts | default({})) | dict2items | map(attribute='value.commit') | list,
+        'packages': st_pkgs.stdout_lines,
+      } | to_nice_json }}
+  when: not ansible_check_mode
+  changed_when: false

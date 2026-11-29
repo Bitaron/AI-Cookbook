@@ -1,0 +1,182 @@
+# hw_role_vars:
+#   allow:
+#     - { port: 22, from: [10.10.3.0/24] }
+#     - { port: 8000, from: [10.10.0.0/16, 10.200.0.0/24], proto: tcp }
+- name: Work out the wanted rules
+  ansible.builtin.set_fact:
+    ufw_ssh_from: "{{ hw_ssh_from }}"
+    ufw_ssh_port: "{{ hw_ssh_port | int }}"
+    ufw_ext_if: "{{ ansible_default_ipv4.interface }}"
+    ufw_ports: "{{ (hw_manifest.services | default({}, true)) | hw_port_map if hw_manifest.runtime == 'docker' else {} }}"
+    ufw_wanted: >-
+      {%- set out = [] -%}
+      {%- for r in hw_role_vars.allow | default([]) -%}
+      {%- for src in r.from -%}
+      {%- set _ = out.append({'port': r.port | int, 'from': src, 'proto': r.proto | default('tcp')}) -%}
+      {%- endfor -%}
+      {%- endfor -%}
+      {{ out }}
+
+- name: Work out the route rules (container side of each published port)
+  ansible.builtin.set_fact:
+    ufw_route_wanted: >-
+      {%- set out = [] -%}
+      {%- for r in ufw_wanted if r.port in ufw_ports -%}
+      {%- set _ = out.append({'port': ufw_ports[r.port] | int, 'from': r.from, 'proto': r.proto, 'route': true}) -%}
+      {%- endfor -%}
+      {{ out }}
+
+- name: SSH from {{ ufw_ssh_from }} stays allowed (otherwise stop before touching anything)
+  ansible.builtin.assert:
+    that: ufw_ssh_from | in_any_cidr(ufw_wanted | selectattr('port', 'equalto', ufw_ssh_port | int) | map(attribute='from') | list)
+    fail_msg: "Applying this firewall would lock out your SSH session from {{ ufw_ssh_from }}. Add it to the allow list for port {{ ufw_ssh_port }}."
+    quiet: true
+
+- name: ufw is installed
+  ansible.builtin.apt:
+    name: ufw
+    state: present
+  register: ufw_pkg
+
+- name: Firewall (would be configured after installing ufw)
+  ansible.builtin.debug:
+    msg: "would install ufw and allow {{ ufw_wanted | map(attribute='port') | unique | join(', ') }} from the listed sources only"
+  changed_when: true
+  when: ansible_check_mode and ufw_pkg is changed
+  tags: [risk_lockout]
+
+- name: Firewall rules
+  when: not (ansible_check_mode and ufw_pkg is changed)
+  block:
+    - name: Rules hostwright added last time
+      ansible.builtin.slurp:
+        src: /etc/hostwright/ufw-rules.json
+      register: ufw_prev_raw
+      failed_when: false
+
+    - name: Arm the firewall safety net (restores the old rules in {{ ufw_rollback_seconds }}s unless hostwright reconnects)
+      ansible.builtin.shell: |
+        set -e
+        mkdir -p /var/lib/hostwright
+        rm -rf /var/lib/hostwright/ufw-backup && cp -a /etc/ufw /var/lib/hostwright/ufw-backup
+        if ufw status | grep -q 'Status: active'; then echo active > /var/lib/hostwright/ufw-backup.state; else echo inactive > /var/lib/hostwright/ufw-backup.state; fi
+        systemctl stop hostwright-ufw-rollback.timer 2>/dev/null || true
+        systemctl reset-failed hostwright-ufw-rollback.service 2>/dev/null || true
+        systemd-run --quiet --unit=hostwright-ufw-rollback --on-active={{ ufw_rollback_seconds }} /bin/sh -c \
+          'rm -rf /etc/ufw && cp -a /var/lib/hostwright/ufw-backup /etc/ufw && if [ "$(cat /var/lib/hostwright/ufw-backup.state)" = active ]; then ufw reload; else ufw --force disable; fi; logger -t hostwright "firewall safety net fired: old ufw rules restored"'
+      changed_when: false
+      when: not ansible_check_mode
+
+    - name: Docker-published ports obey ufw (DOCKER-USER sends new inbound traffic through ufw route rules)
+      ansible.builtin.blockinfile:
+        path: /etc/ufw/after.rules
+        marker: "# {mark} HOSTWRIGHT DOCKER"
+        block: |
+          *filter
+          :ufw-user-forward - [0:0]
+          :DOCKER-USER - [0:0]
+          -A DOCKER-USER -m conntrack --ctstate RELATED,ESTABLISHED -j RETURN
+          -A DOCKER-USER ! -i {{ ufw_ext_if }} -j RETURN
+          -A DOCKER-USER -j ufw-user-forward
+          -A DOCKER-USER -m conntrack --ctstate NEW -j DROP
+          COMMIT
+      register: ufw_after_rules
+      when: hw_manifest.runtime == 'docker'
+      tags: [risk_lockout]
+
+    - name: Docker-published ports obey ufw over IPv6 too
+      ansible.builtin.blockinfile:
+        path: /etc/ufw/after6.rules
+        marker: "# {mark} HOSTWRIGHT DOCKER"
+        block: |
+          *filter
+          :ufw6-user-forward - [0:0]
+          :DOCKER-USER - [0:0]
+          -A DOCKER-USER -m conntrack --ctstate RELATED,ESTABLISHED -j RETURN
+          -A DOCKER-USER ! -i {{ ufw_ext_if }} -j RETURN
+          -A DOCKER-USER -j ufw6-user-forward
+          -A DOCKER-USER -m conntrack --ctstate NEW -j DROP
+          COMMIT
+      register: ufw_after6_rules
+      when: hw_manifest.runtime == 'docker'
+      tags: [risk_lockout]
+
+    - name: Default policy (deny incoming, allow outgoing, deny routed)
+      community.general.ufw:
+        direction: "{{ item.direction }}"
+        default: "{{ item.policy }}"
+      loop:
+        - { direction: incoming, policy: deny }
+        - { direction: outgoing, policy: allow }
+        - { direction: routed, policy: deny }
+      tags: [risk_lockout]
+
+    - name: Allow rules
+      community.general.ufw:
+        rule: allow
+        port: "{{ item.port | string }}"
+        proto: "{{ item.proto }}"
+        from_ip: "{{ item.from }}"
+        comment: hostwright
+      loop: "{{ ufw_wanted }}"
+      loop_control:
+        label: "{{ item.proto }}/{{ item.port }} from {{ item.from }}"
+      tags: [risk_lockout]
+
+    - name: Route rules for container ports (published host port -> container port)
+      community.general.ufw:
+        rule: allow
+        route: true
+        port: "{{ item.port | string }}"
+        proto: "{{ item.proto }}"
+        from_ip: "{{ item.from }}"
+        comment: hostwright
+      loop: "{{ ufw_route_wanted }}"
+      loop_control:
+        label: "route {{ item.proto }}/{{ item.port }} from {{ item.from }}"
+      tags: [risk_lockout]
+
+    - name: Remove rules hostwright added before that the manifest no longer lists
+      community.general.ufw:
+        rule: allow
+        route: "{{ item.route | default(false) }}"
+        port: "{{ item.port | string }}"
+        proto: "{{ item.proto }}"
+        from_ip: "{{ item.from }}"
+        delete: true
+      loop: "{{ ufw_prev | difference(ufw_now) }}"
+      vars:
+        ufw_prev: "{{ (ufw_prev_raw.content | b64decode | from_json) if ufw_prev_raw.content is defined else [] }}"
+        ufw_now: "{{ ufw_wanted + ufw_route_wanted }}"
+      tags: [risk_lockout, risk_remove]
+
+    - name: ufw is enabled
+      community.general.ufw:
+        state: enabled
+        logging: low
+      tags: [risk_lockout]
+
+    - name: Reload ufw after the Docker rules changed
+      community.general.ufw:
+        state: reloaded
+      when: ufw_after_rules is changed or ufw_after6_rules is changed
+      tags: [risk_lockout]
+
+    - name: Reconnect over SSH through the new firewall
+      ansible.builtin.meta: reset_connection
+
+    - name: SSH still works through the new firewall
+      ansible.builtin.wait_for_connection:
+        timeout: 60
+      when: not ansible_check_mode
+
+    - name: Disarm the safety net
+      ansible.builtin.shell: systemctl stop hostwright-ufw-rollback.timer 2>/dev/null || true
+      changed_when: false
+      when: not ansible_check_mode
+
+    - name: Remember the rules hostwright owns
+      ansible.builtin.copy:
+        dest: /etc/hostwright/ufw-rules.json
+        mode: "0644"
+        content: "{{ (ufw_wanted + ufw_route_wanted) | to_nice_json }}\n"

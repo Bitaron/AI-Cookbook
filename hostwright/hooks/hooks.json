@@ -1,0 +1,13 @@
+{
+  "description": "hostwright approval gate: apply/resume on a non-throwaway host needs your click; raw Ansible is blocked; SSH to managed hosts asks first.",
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {"type": "command", "command": "python3 -I \"${CLAUDE_PLUGIN_ROOT}/hooks/approval-gate.py\"", "timeout": 10}
+        ]
+      }
+    ]
+  }
+}

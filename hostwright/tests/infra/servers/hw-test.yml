@@ -1,0 +1,30 @@
+host: hw-test
+description: Throwaway test VM for hostwright roles (no GPU)
+os: ubuntu-24.04
+throwaway: true
+runtime: docker
+egress: open
+base:
+  - base-packages
+  - ufw:
+      allow:
+        - { port: 22, from: [10.0.2.2/32] }
+        - { port: 8000, from: [10.0.2.2/32] }
+  - audit
+  - docker
+artifacts:
+  tiny-model:
+    source: hf://hf-internal-testing/tiny-random-gpt2
+    path: /srv/models/tiny-random-gpt2
+services:
+  whoami:
+    image: traefik/whoami:v1.11.0
+    ports: ["8000:80"]
+    mounts:
+      - { artifact: tiny-model, to: /models/tiny, ro: true }
+    env: { WHOAMI_NAME: hostwright-test }
+    verify:
+      - http: { path: / }
+      - command: { run: "test -f /srv/models/tiny-random-gpt2/config.json" }
+verify:
+  - port_listening: 8000

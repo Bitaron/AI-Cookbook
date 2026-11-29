@@ -1,0 +1,18 @@
+#!/usr/bin/env bash
+# hostwright: plan, approve, apply and record server deployments.
+# This shim picks the pinned tooling venv (created by `hostwright setup`) and runs the Python CLI.
+set -euo pipefail
+SELF="$(readlink -f "${BASH_SOURCE[0]}")"
+ROOT="$(cd "$(dirname "${SELF}")/.." && pwd)"
+VERSION="$(cat "${ROOT}/VERSION")"
+VENV="${HOSTWRIGHT_VENV:-${XDG_DATA_HOME:-$HOME/.local/share}/hostwright/venv-${VERSION}}"
+export HOSTWRIGHT_ROOT="${ROOT}" HOSTWRIGHT_VENV="${VENV}" PYTHONPATH="${ROOT}/lib${PYTHONPATH:+:$PYTHONPATH}"
+
+if [[ "${1:-}" == "setup" || "${1:-}" == "--version" || "${1:-}" == "version" ]]; then
+  exec python3 -I -c 'import sys; sys.path.insert(0, sys.argv[1]); from hostwright.cli import main; sys.exit(main(sys.argv[2:]))' "${ROOT}/lib" "$@"
+fi
+if [[ ! -x "${VENV}/bin/python" ]]; then
+  echo "hostwright: tooling not installed for version ${VERSION}. Run: hostwright setup" >&2
+  exit 2
+fi
+exec "${VENV}/bin/python" -I -c 'import sys; sys.path.insert(0, sys.argv[1]); from hostwright.cli import main; sys.exit(main(sys.argv[2:]))' "${ROOT}/lib" "$@"

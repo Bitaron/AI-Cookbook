@@ -1,0 +1,43 @@
+# Managed by hostwright (service {{ service_name }} on {{ inventory_hostname }}). Do not edit on the server.
+[Unit]
+Description=hostwright service {{ service_name }}
+Wants=network-online.target
+After=network-online.target
+
+[Container]
+Image={{ hw_lock.images[service_name].pinned }}
+ContainerName={{ service_name }}
+Label=io.hostwright.managed=true
+# Host networking: the service listens on host ports directly, so ufw rules apply to it as to any host service.
+Network=host
+{% for k, v in (service.env | default({})).items() %}
+Environment={{ k }}={{ v }}
+{% endfor %}
+{% if service.secrets | default({}) %}
+EnvironmentFile=/etc/hostwright/services/{{ service_name }}.env
+{% endif %}
+{% for m in service.mounts | default([]) %}
+Volume={{ hw_manifest.artifacts[m.artifact].path if m.artifact is defined else m.path }}:{{ m.to }}{{ ':ro' if m.ro | default(false) else '' }}
+{% endfor %}
+{% if service.gpus is defined %}
+AddDevice=nvidia.com/gpu=all
+{% endif %}
+{% if service.shm_size is defined %}
+ShmSize={{ service.shm_size }}
+{% endif %}
+{% if service.healthcheck is defined %}
+HealthCmd={{ service.healthcheck.test[1:] | join(' ') if service.healthcheck.test[0] in ['CMD', 'CMD-SHELL'] else service.healthcheck.test | join(' ') }}
+{% if service.healthcheck.interval is defined %}HealthInterval={{ service.healthcheck.interval }}
+{% endif %}
+{% endif %}
+{% if service.command | default([]) %}
+Exec={% for a in service.command %}{{ a | string | quote }} {% endfor %}
+
+{% endif %}
+
+[Service]
+Restart={{ 'always' if service.restart | default('unless-stopped') in ['always', 'unless-stopped'] else service.restart }}
+TimeoutStartSec=900
+
+[Install]
+WantedBy=multi-user.target

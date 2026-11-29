@@ -1,0 +1,16 @@
+- name: nvidia-smi sees the GPU
+  ansible.builtin.command: nvidia-smi --query-gpu=name,driver_version,memory.total --format=csv,noheader
+  register: nvidia_verify
+  changed_when: false
+  tags: [verify]
+
+- name: "Driver is branch {{ hw_role_vars.branch | regex_search('^[0-9]+') }} or later"
+  ansible.builtin.assert:
+    that: (nvidia_verify.stdout_lines[0].split(',')[1] | trim).split('.')[0] | int >= hw_role_vars.branch | regex_search('^[0-9]+') | int
+    quiet: true
+  tags: [verify]
+
+- name: nvidia-persistenced is running
+  ansible.builtin.command: systemctl is-active nvidia-persistenced
+  changed_when: false
+  tags: [verify]
