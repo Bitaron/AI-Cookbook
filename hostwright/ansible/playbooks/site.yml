@@ -25,7 +25,7 @@
         state: directory
         mode: "0755"
   tasks:
-    - name: "Base: {{ hw_item.role }}"
+    - name: Base roles
       ansible.builtin.include_role:
         name: "{{ hw_item.role }}"
       vars:
@@ -35,7 +35,7 @@
         loop_var: hw_item
         label: "{{ hw_item.role }}"
 
-    - name: "Artifact: {{ hw_item.key }}"
+    - name: Artifacts
       ansible.builtin.include_role:
         name: hf-model
       vars:
@@ -47,7 +47,7 @@
         loop_var: hw_item
         label: "{{ hw_item.key }}"
 
-    - name: "Service: {{ hw_item.key }}"
+    - name: Services
       ansible.builtin.include_role:
         name: "{{ 'compose-service' if hw_manifest.runtime == 'docker' else 'quadlet-service' }}"
       vars:

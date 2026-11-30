@@ -21,7 +21,7 @@
         hw_ssh_from: "{{ hw_ssh_from_raw.stdout.split()[0] }}"
         hw_ssh_port: "{{ hw_ssh_from_raw.stdout.split()[3] | int }}"   # sshd's port on the server (not a forwarded one)
   tasks:
-    - name: "Verify base: {{ hw_item.role }}"
+    - name: Verify base roles
       ansible.builtin.include_role:
         name: "{{ hw_item.role }}"
         tasks_from: verify
@@ -32,7 +32,7 @@
         loop_var: hw_item
         label: "{{ hw_item.role }}"
 
-    - name: "Verify artifact: {{ hw_item.key }}"
+    - name: Verify artifacts
       ansible.builtin.include_role:
         name: hf-model
         tasks_from: verify
@@ -45,7 +45,7 @@
         loop_var: hw_item
         label: "{{ hw_item.key }}"
 
-    - name: "Verify service: {{ hw_item.key }}"
+    - name: Verify services
       ansible.builtin.include_role:
         name: "{{ 'compose-service' if hw_manifest.runtime == 'docker' else 'quadlet-service' }}"
         tasks_from: verify

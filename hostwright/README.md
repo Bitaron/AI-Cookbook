@@ -22,7 +22,7 @@ Install steps written as prose drift between runs. hostwright keeps the *wanted 
 
 As a Claude Code plugin (recommended, the approval hook comes with it), or with `./install.sh`, which links the CLI and the skill and installs the pinned tooling (`ansible-core`, collections) into `~/.local/share/hostwright/`.
 
-Needs on your machine: `python3`, `git`, SSH access with a key to the server, and passwordless sudo there. The server must run **Ubuntu 24.04** (v1).
+Needs on your machine: `python3`, `git`, SSH access to the server (a key, or a password with `sshpass` installed), and sudo there (passwordless, or `ansible_become_password` in the inventory). The server must run **Ubuntu 24.04 or 26.04 LTS**.
 
 ## Use
 
@@ -42,7 +42,7 @@ The manifest format, roles and run record are documented in [skills/hostwright/r
 
 | Area | Supported |
 |---|---|
-| OS | Ubuntu 24.04 |
+| OS | Ubuntu 24.04 and 26.04 LTS (26.04: sudo-rs works with the pinned ansible-core 2.22) |
 | Base roles | base packages, ufw firewall (Docker-aware), auditd, Docker + Compose, Podman (Quadlet), NVIDIA driver, NVIDIA container toolkit |
 | Artifacts | Hugging Face models at a pinned commit, sha256-checked |
 | Services | a container image + settings (Compose or Quadlet), or your own Compose file pinned by digest |
@@ -54,7 +54,7 @@ Not in v1: Kubernetes (k3s), other distros, offline hosts (images and models pus
 
 ```bash
 <venv>/bin/python -m unittest discover -s tests -p 'test_*.py'   # no server needed
-tests/vm/up.sh /tmp/hw-vm                                         # throwaway Ubuntu 24.04 VM (QEMU/KVM)
+tests/vm/up.sh /tmp/hw-vm                                         # throwaway Ubuntu 26.04 VM (QEMU/KVM); HW_TEST_RELEASE=noble for 24.04
 HW_TEST_WORK=/tmp/hw-vm hostwright --infra <copy of tests/infra> plan hw-test
 ```
 

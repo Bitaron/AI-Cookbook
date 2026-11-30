@@ -1,6 +1,6 @@
 host: example-01
 description: Example web service host
-os: ubuntu-24.04
+os: ubuntu-26.04
 throwaway: false
 runtime: docker
 egress: open

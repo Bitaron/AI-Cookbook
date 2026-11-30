@@ -8,7 +8,7 @@
   "properties": {
     "host": {"type": "string", "pattern": "^[a-z0-9][a-z0-9-]*$", "description": "Must equal the file name and the inventory host name."},
     "description": {"type": "string"},
-    "os": {"enum": ["ubuntu-24.04"], "description": "v1 supports Ubuntu 24.04 only."},
+    "os": {"enum": ["ubuntu-24.04", "ubuntu-26.04"], "description": "Ubuntu 24.04 or 26.04 LTS; preflight checks the server runs this release."},
     "throwaway": {"type": "boolean", "default": false, "description": "true lets Claude apply without asking. Only for test machines."},
     "runtime": {"enum": ["docker", "podman"]},
     "egress": {"enum": ["open", "setup-only"], "default": "open", "description": "setup-only: verify warns while the host can still reach the internet."},

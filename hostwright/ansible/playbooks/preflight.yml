@@ -19,17 +19,18 @@
         hw_ssh_from: "{{ hw_ssh_from_raw.stdout.split()[0] }}"
         hw_ssh_port: "{{ hw_ssh_from_raw.stdout.split()[3] | int }}"   # sshd's port on the server (not a forwarded one)
   tasks:
-    - name: Operating system is Ubuntu 24.04
+    - name: Operating system is the Ubuntu release the manifest names
       ansible.builtin.assert:
         that:
           - ansible_distribution == 'Ubuntu'
-          - ansible_distribution_version == '24.04'
+          - ('ubuntu-' ~ ansible_distribution_version) == hw_manifest.os
         fail_msg: >-
-          {{ inventory_hostname }} runs {{ ansible_distribution }} {{ ansible_distribution_version }}.
-          hostwright v1 supports Ubuntu 24.04 only: reinstall the server with Ubuntu 24.04 LTS.
+          {{ inventory_hostname }} runs {{ ansible_distribution }} {{ ansible_distribution_version }}, but the manifest
+          says os: {{ hw_manifest.os }}. hostwright supports Ubuntu 24.04 and 26.04 LTS: fix the manifest's os,
+          or reinstall the server with the release it names.
         quiet: true
 
-    - name: Passwordless sudo works
+    - name: sudo works (passwordless, or with ansible_become_password)
       ansible.builtin.command: id -u
       register: hw_sudo
       changed_when: false

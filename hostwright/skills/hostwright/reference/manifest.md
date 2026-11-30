@@ -5,7 +5,7 @@ The full schema is `schema/manifest.schema.json` in the plugin; `hostwright vali
 ```yaml
 host: gpu-01                 # = file name = inventory host name
 description: Model-only vLLM server
-os: ubuntu-24.04             # the only OS in v1
+os: ubuntu-26.04             # ubuntu-24.04 or ubuntu-26.04; preflight checks the server matches
 throwaway: false             # true only for test machines (Claude may apply without asking). The user sets this.
 runtime: docker              # docker (Compose) | podman (Quadlet, host networking)
 egress: setup-only           # open | setup-only (verify warns while the host can still reach the internet)

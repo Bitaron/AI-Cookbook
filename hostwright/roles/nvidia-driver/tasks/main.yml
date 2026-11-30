@@ -10,7 +10,8 @@
 - name: Work out package names
   ansible.builtin.set_fact:
     nvidia_branch: "{{ hw_role_vars.branch }}"
-    nvidia_driver_pkg: "nvidia-driver-{{ hw_role_vars.branch }}"
+    # `ubuntu-drivers install --gpgpu` installs the headless, prebuilt-module package, not nvidia-driver-<branch>
+    nvidia_driver_pkg: "nvidia-headless-no-dkms-{{ hw_role_vars.branch }}"
     nvidia_utils_pkg: "nvidia-utils-{{ hw_role_vars.branch | regex_replace('-open$', '') }}"
     nvidia_min_major: "{{ hw_role_vars.branch | regex_search('^[0-9]+') | int }}"
 
@@ -30,10 +31,60 @@
 
 - name: ubuntu-drivers tool
   ansible.builtin.apt:
-    name: [ubuntu-drivers-common, "linux-headers-{{ ansible_kernel }}", mokutil]
+    name: [ubuntu-drivers-common, mokutil]   # prebuilt signed modules: no headers or DKMS needed
     state: present
     update_cache: true
     cache_valid_time: 3600
+
+# Ubuntu builds the driver's kernel modules (linux-modules-nvidia-<branch>-generic) for the newest kernel in the
+# archive only. If the running kernel is older, `ubuntu-drivers install` pulls in that kernel's image without the
+# rest of it (e.g. network drivers), and the reboot can leave the host off the network. So the kernel change is made
+# here, explicitly, with the complete kernel metapackage, and the plan names the old and the new kernel.
+- name: Kernel the prebuilt driver modules are built for
+  ansible.builtin.shell: |
+    set -o pipefail
+    apt-cache depends linux-modules-nvidia-{{ nvidia_branch }}-generic 2>/dev/null \
+      | sed -n 's/^ *Depends: linux-modules-nvidia-{{ nvidia_branch }}-\([0-9].*\)$/\1/p' | head -1
+  args:
+    executable: /bin/bash
+  register: nvidia_kver
+  changed_when: false
+  check_mode: false
+
+- name: Ubuntu has prebuilt modules for this driver branch
+  ansible.builtin.assert:
+    that: nvidia_kver.stdout | length > 0
+    fail_msg: >-
+      No linux-modules-nvidia-{{ nvidia_branch }}-generic in this host's apt sources. Pick a branch Ubuntu builds
+      for {{ ansible_distribution_version }} (see `ubuntu-drivers list --gpgpu`).
+    quiet: true
+
+- name: The kernel metapackage installs that kernel
+  ansible.builtin.shell: |
+    set -o pipefail
+    apt-cache depends linux-image-generic 2>/dev/null | grep -q 'Depends: linux-image-{{ nvidia_kver.stdout }}$'
+  args:
+    executable: /bin/bash
+  register: nvidia_kmeta
+  changed_when: false
+  failed_when: false
+  check_mode: false
+  when: nvidia_kver.stdout != ansible_kernel
+
+- name: Kernel and driver modules line up
+  ansible.builtin.assert:
+    that: nvidia_kver.stdout == ansible_kernel or nvidia_kmeta.rc == 0
+    fail_msg: >-
+      The driver's modules need kernel {{ nvidia_kver.stdout }}, but linux-image-generic in this host's apt sources
+      installs a different kernel. The archive may be mid-update: plan again later.
+    quiet: true
+
+- name: "Kernel {{ ansible_kernel }} -> {{ nvidia_kver.stdout }}, complete with its modules and firmware (the driver's modules need it; a reboot follows)"
+  ansible.builtin.apt:
+    name: [linux-generic, linux-image-generic, linux-headers-generic]
+    state: latest
+  when: nvidia_kver.stdout != ansible_kernel
+  tags: [risk_lockout, risk_reboot]
 
 - name: "Install NVIDIA driver {{ nvidia_branch }}"
   ansible.builtin.command: ubuntu-drivers install --gpgpu nvidia:{{ nvidia_branch }}
