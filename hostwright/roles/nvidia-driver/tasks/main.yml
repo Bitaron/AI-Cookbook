@@ -10,7 +10,8 @@
 - name: Work out package names
   ansible.builtin.set_fact:
     nvidia_branch: "{{ hw_role_vars.branch }}"
-    nvidia_driver_pkg: "nvidia-driver-{{ hw_role_vars.branch }}"
+    # `ubuntu-drivers install --gpgpu` installs the headless, prebuilt-module package, not nvidia-driver-<branch>
+    nvidia_driver_pkg: "nvidia-headless-no-dkms-{{ hw_role_vars.branch }}"
     nvidia_utils_pkg: "nvidia-utils-{{ hw_role_vars.branch | regex_replace('-open$', '') }}"
     nvidia_min_major: "{{ hw_role_vars.branch | regex_search('^[0-9]+') | int }}"
 
@@ -30,10 +31,107 @@
 
 - name: ubuntu-drivers tool
   ansible.builtin.apt:
-    name: [ubuntu-drivers-common, "linux-headers-{{ ansible_kernel }}", mokutil]
+    name: [ubuntu-drivers-common, mokutil]   # prebuilt signed modules: no headers or DKMS needed
     state: present
     update_cache: true
     cache_valid_time: 3600
+
+# Ubuntu builds the driver's kernel modules (linux-modules-nvidia-<branch>-generic) for the newest kernel in the
+# archive only. If the running kernel is older, `ubuntu-drivers install` pulls in that kernel's image without the
+# rest of it (linux-modules-extra holds most network drivers), and the reboot can leave the host off the network.
+# So: the kernel change is its own planned step with the complete kernel metapackage, the plan names the old and new
+# kernel, apply refuses a kernel other than the planned one, the driver install is simulated first and must not bring
+# a kernel of its own, and kernel-guard stops any reboot onto an unplanned or incomplete kernel.
+- name: Kernel the prebuilt driver modules are built for
+  ansible.builtin.command: apt-cache depends linux-modules-nvidia-{{ nvidia_branch }}-generic
+  register: nvidia_kmods_deps
+  changed_when: false
+  failed_when: false
+  check_mode: false
+
+- name: Kernel the kernel metapackage installs
+  ansible.builtin.command: apt-cache depends linux-image-generic
+  register: nvidia_kmeta_deps
+  changed_when: false
+  failed_when: false
+  check_mode: false
+
+- name: Installed kernel packages
+  ansible.builtin.shell: >-
+    dpkg-query -W -f='${db:Status-Abbrev} ${Package}\n' 'linux-image-*' 'linux-modules-*' 2>/dev/null
+    | awk '$1 == "ii" {print $2}'
+  register: nvidia_kpkgs
+  changed_when: false
+  check_mode: false
+
+- name: Work out the kernel change
+  ansible.builtin.set_fact:
+    nvidia_kver: "{{ nvidia_kmods_deps.stdout | hw_depends_version('linux-modules-nvidia-' ~ nvidia_branch ~ '-') }}"
+    nvidia_kmeta_ver: "{{ nvidia_kmeta_deps.stdout | hw_depends_version('linux-image-') }}"
+    # packages the running kernel lacks that an older kernel has (a host already hit by a partial kernel install)
+    nvidia_kmissing: "{{ nvidia_kpkgs.stdout_lines | hw_kernel_missing(ansible_kernel) }}"
+
+- name: Ubuntu has prebuilt modules for this driver branch
+  ansible.builtin.assert:
+    that: nvidia_kver | length > 0
+    fail_msg: >-
+      No linux-modules-nvidia-{{ nvidia_branch }}-generic in this host's apt sources. Pick a branch Ubuntu builds
+      for {{ ansible_distribution_version }} (see `ubuntu-drivers list --gpgpu`).
+    quiet: true
+
+- name: Kernel and driver modules line up
+  ansible.builtin.assert:
+    that: nvidia_kmeta_ver == nvidia_kver
+    fail_msg: >-
+      The driver's modules need kernel {{ nvidia_kver }}, but linux-image-generic in this host's apt sources
+      installs {{ nvidia_kmeta_ver or 'no kernel' }}. The archive may be mid-update: plan again later.
+    quiet: true
+  when: nvidia_kver != ansible_kernel or nvidia_kmissing | length > 0
+
+# Recorded in the plan (plan.json "kernel"); apply passes it back as hostwright.planned_kernel.
+- name: Kernel this plan moves to
+  ansible.builtin.debug:
+    msg: "{{ nvidia_kver }}"
+  changed_when: false
+  when: nvidia_kver != ansible_kernel
+  tags: [hw_kernel_change]
+
+- name: The kernel is the one the approved plan named
+  ansible.builtin.assert:
+    that: >-
+      (hostwright.planned_kernel | default('')) == (nvidia_kver if nvidia_kver != ansible_kernel else '')
+      or (nvidia_kver == ansible_kernel and hostwright.planned_kernel | default('') == ansible_kernel)
+    fail_msg: >-
+      The approved plan {{ 'moves the kernel to ' ~ hostwright.planned_kernel if hostwright.planned_kernel | default('')
+      else 'changes no kernel' }}, but the driver's modules now need kernel {{ nvidia_kver }} (running:
+      {{ ansible_kernel }}). Ubuntu's archive moved since the plan was made. Nothing was installed: plan again.
+    quiet: true
+  when: not ansible_check_mode and hostwright.planned_kernel is defined
+
+- name: "{{ ('Kernel ' ~ ansible_kernel ~ ' -> ' ~ nvidia_kver ~ ', complete with its modules and firmware (the driver modules need it; a reboot follows)') if nvidia_kver != ansible_kernel else ('Kernel ' ~ ansible_kernel ~ ': install its missing packages ' ~ nvidia_kmissing | join(', ')) }}"
+  ansible.builtin.apt:
+    name: [linux-generic, linux-image-generic, linux-headers-generic]
+    state: latest
+  when: nvidia_kver != ansible_kernel or nvidia_kmissing | length > 0
+  tags: [risk_lockout, risk_reboot]
+
+- name: Simulate the driver install (it must not bring a kernel of its own)
+  ansible.builtin.command: >-
+    apt-get -s install linux-modules-nvidia-{{ nvidia_branch }}-generic {{ nvidia_driver_pkg }} {{ nvidia_utils_pkg }}
+  register: nvidia_sim
+  changed_when: false
+  check_mode: false
+  when: nvidia_pkg.rc != 0
+
+- name: The driver install changes no kernel beyond the planned one
+  ansible.builtin.assert:
+    that: nvidia_sim.stdout | hw_sim_kernels | difference([nvidia_kver]) | length == 0
+    fail_msg: >-
+      Installing the driver would also install kernel {{ nvidia_sim.stdout | hw_sim_kernels | join(', ') }},
+      which this plan does not name (it names {{ nvidia_kver if nvidia_kver != ansible_kernel else 'no kernel change' }}).
+      Nothing was installed.
+    quiet: true
+  when: nvidia_pkg.rc != 0
 
 - name: "Install NVIDIA driver {{ nvidia_branch }}"
   ansible.builtin.command: ubuntu-drivers install --gpgpu nvidia:{{ nvidia_branch }}
@@ -97,6 +195,13 @@
   changed_when: true
   when: ansible_check_mode and (nvidia_pkg.rc != 0 or nvidia_smi_before.rc != 0)
   tags: [risk_reboot, risk_lockout]
+
+- name: Check the kernel before any reboot
+  ansible.builtin.include_role:
+    name: kernel-guard
+  vars:
+    kernel_guard_planned: "{{ hostwright.planned_kernel | default(nvidia_kver if nvidia_kver != ansible_kernel else '') }}"
+  when: not ansible_check_mode and nvidia_smi_after.rc != 0
 
 - name: Reboot to load the driver
   ansible.builtin.reboot:

@@ -347,6 +347,14 @@ def summarize_diff(t: dict) -> str:
     return d if len(d) < 3000 else d[:3000] + "\n... (diff trimmed; full text in check.log)"
 
 
+def planned_kernel(tasks: list[dict]) -> str:
+    """The kernel a dry run would move the host to ('' if none): from tasks tagged hw_kernel_change."""
+    for t in tasks:
+        if "hw_kernel_change" in t.get("tags", []) and not t.get("skipped") and not t.get("failed") and t.get("msg"):
+            return str(t["msg"]).strip()
+    return ""
+
+
 def write_plan(infra, host, run_dir, manifest, pre, tasks, notes, *, status, rollback_of=None) -> Path:
     changed = [t for t in tasks if t.get("changed") and not t.get("skipped")]
     failed = [t for t in tasks if t.get("failed") and not t.get("ignored")]
@@ -383,6 +391,14 @@ def write_plan(infra, host, run_dir, manifest, pre, tasks, notes, *, status, rol
         lines.append("- last hostwright apply: none (first run on this host)")
     for w in pre.get("warnings", []):
         lines.append(f"- ⚠ {w}")
+
+    kernel = planned_kernel(tasks)
+    lines += ["", "## Kernel", ""]
+    if kernel:
+        lines.append(f"- ⚠ **{pre.get('kernel', 'running kernel')} -> {kernel}** (the host reboots into {kernel}; "
+                     "apply refuses any other kernel)")
+    else:
+        lines.append(f"- no change (stays on {pre.get('kernel', 'the running kernel')}; apply refuses to boot any other)")
 
     lines += ["", "## Version changes (lock file)", ""]
     lines += [f"- {n}" for n in notes] or ["- none"]
@@ -430,7 +446,7 @@ def write_plan(infra, host, run_dir, manifest, pre, tasks, notes, *, status, rol
     write_json(run_dir / "plan.json", {
         "host": host, "run_id": run_dir.name, "status": status, "plan_hash": h, "plugin_version": VERSION,
         "created_at": now_iso(), "planned_by": git_identity(infra.path), "infra_commit": head,
-        "risks": risks, "changes": len(changed), "rollback_of": rollback_of,
+        "risks": risks, "changes": len(changed), "rollback_of": rollback_of, "kernel": kernel,
     })
     # Keep what this plan would apply, for a later rollback.
     shutil.copy(infra.manifest_path(host), run_dir / "manifest.yml")
@@ -503,7 +519,8 @@ def cmd_apply(args, *, resume: bool = False) -> int:
     rec.note(f"{'resume' if resume else 'apply'} {host} approved by {approver} ({how})")
 
     lock = yaml_load(infra.lock_path(host)) if infra.lock_path(host).exists() else {}
-    varsfile = write_vars(infra, host, run_dir, manifest, lock, {"approved_by": approver})
+    varsfile = write_vars(infra, host, run_dir, manifest, lock,
+                          {"approved_by": approver, "planned_kernel": plan.get("kernel") or ""})
     n = len(list(run_dir.glob("apply*-tasks.jsonl")))
     suffix = f"-{n + 1}" if n else ""
     print(f"== apply {host}")

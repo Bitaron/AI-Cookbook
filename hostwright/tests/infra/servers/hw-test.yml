@@ -1,6 +1,6 @@
 host: hw-test
 description: Throwaway test VM for hostwright roles (no GPU)
-os: ubuntu-24.04
+os: ubuntu-26.04
 throwaway: true
 runtime: docker
 egress: open

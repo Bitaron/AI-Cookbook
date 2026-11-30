@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
-# Boot a throwaway Ubuntu 24.04 VM with QEMU/KVM (no root, no libvirt) for testing hostwright roles.
+# Boot a throwaway Ubuntu VM with QEMU/KVM (no root, no libvirt) for testing hostwright roles.
+# HW_TEST_RELEASE=resolute (26.04, default) or noble (24.04).
+# HW_TEST_SUDO_PASSWORD=<pw>: sudo asks for this password (tests ansible_become_password; on 26.04 that is sudo-rs).
 #   tests/vm/up.sh <workdir>       SSH on localhost:2222 (user hw), guest port 8000 on localhost:18000
 # Optional: HW_TEST_APT_MIRROR=http://mirrors.edge.kernel.org/ubuntu if archive.ubuntu.com is slow from your network.
 # Needs: qemu-system-x86_64, qemu-img, genisoimage (or mkisofs), /dev/kvm. GPU roles can't be tested here.
@@ -7,10 +9,11 @@ set -euo pipefail
 WORK="${1:?usage: up.sh <workdir>}"
 mkdir -p "$WORK"
 cd "$WORK"
-IMG=noble-server-cloudimg-amd64.img
+REL="${HW_TEST_RELEASE:-resolute}"
+IMG=$REL-server-cloudimg-amd64.img
 if [[ ! -f $IMG ]]; then
-  curl -fsSLO "https://cloud-images.ubuntu.com/noble/current/$IMG"
-  curl -fsSL https://cloud-images.ubuntu.com/noble/current/SHA256SUMS | grep " \*\?$IMG\$" | sha256sum -c
+  curl -fsSLO "https://cloud-images.ubuntu.com/$REL/current/$IMG"
+  curl -fsSL "https://cloud-images.ubuntu.com/$REL/current/SHA256SUMS" | grep " \*\?$IMG\$" | sha256sum -c
 fi
 [[ -f id_ed25519 ]] || ssh-keygen -q -t ed25519 -N '' -f id_ed25519 -C hostwright-test
 rm -f disk.qcow2 seed.iso
@@ -19,7 +22,8 @@ cat > user-data <<EOT
 #cloud-config
 users:
   - name: hw
-    sudo: ALL=(ALL) NOPASSWD:ALL
+    sudo: ALL=(ALL) $( [[ -n "${HW_TEST_SUDO_PASSWORD:-}" ]] && echo ALL || echo NOPASSWD:ALL )
+$( [[ -n "${HW_TEST_SUDO_PASSWORD:-}" ]] && printf '    plain_text_passwd: "%s"\n    lock_passwd: false\n' "$HW_TEST_SUDO_PASSWORD" )
     shell: /bin/bash
     ssh_authorized_keys: ["$(cat id_ed25519.pub)"]
 ssh_pwauth: false

@@ -1,4 +1,4 @@
 # Control-node tooling, pinned per hostwright version (installed by `hostwright setup`).
-ansible-core==2.18.20
+ansible-core==2.22.0   # 2.22: sudo-rs become prompt (Ubuntu 26.04 default sudo), Python 3.14 targets
 PyYAML==6.0.4
 jsonschema==4.26.0

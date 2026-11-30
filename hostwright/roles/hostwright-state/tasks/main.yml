@@ -35,7 +35,7 @@
   tags: [risk_remove]
 
 - name: Package versions now installed (for the record)
-  ansible.builtin.shell: dpkg-query -W -f='${Package}=${Version}\n' 'nvidia-driver-*' 'nvidia-utils-*' 'nvidia-container-toolkit' 'docker-ce' 'docker-compose-plugin' 'containerd.io' 'podman' 'auditd' 'ufw' 2>/dev/null | grep -v '=$' || true
+  ansible.builtin.shell: dpkg-query -W -f='${Package}=${Version}\n' 'nvidia-driver-*' 'nvidia-headless-*' 'nvidia-utils-*' 'nvidia-container-toolkit' 'docker-ce' 'docker-compose-plugin' 'containerd.io' 'podman' 'auditd' 'ufw' 2>/dev/null | grep -v '=$' || true
   register: st_pkgs
   changed_when: false
   check_mode: false
