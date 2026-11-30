@@ -10,6 +10,7 @@ A plan lists every task that would change. Tasks carry tags; changed tasks with 
 | `service restart` | a container or Docker restarts | Brief downtime of that service. |
 
 Other plan sections:
+- **Kernel:** the kernel the host runs after this plan (`old -> new`, or no change). Apply refuses a different kernel than the plan named (Ubuntu's archive can move between plan and apply), the NVIDIA driver install is simulated first and must not bring a kernel of its own, and `kernel-guard` runs before every reboot: it refuses to boot a kernel the plan didn't name or one missing packages the running kernel has (e.g. `linux-modules-extra`, which holds network drivers).
 - **Drift:** nothing changed in git since the last apply, but the dry run finds changes: someone changed the server outside hostwright. Point to `sudo ausearch --input-logs -k hostwright-exec -i` on the host and ask the user how to proceed (usually: apply to restore the manifest state).
 - **Human steps:** Secure Boot is on and the driver changes. The run may pause for MOK enrolment at the console.
 - **Version changes:** the lock diff (image digests, model commits). For an update this is the change to review.

@@ -1,0 +1,27 @@
+# Run before every reboot: include_role kernel-guard with kernel_guard_planned set to the kernel the approved plan
+# names ('' if the plan changes no kernel). Fails, without rebooting, if the host would boot a kernel the plan did
+# not name, or a kernel missing packages the running kernel has (e.g. linux-modules-extra, which holds network
+# drivers). Background: `ubuntu-drivers install` once pulled in a newer kernel image without linux-modules-extra,
+# and the reboot to load the driver booted it.
+- name: Installed kernel packages
+  ansible.builtin.shell: >-
+    dpkg-query -W -f='${db:Status-Abbrev} ${Package}\n' 'linux-image-*' 'linux-modules-*' 2>/dev/null
+    | awk '$1 == "ii" {print $2}'
+  register: kernel_guard_dpkg
+  changed_when: false
+  check_mode: false
+  when: kernel_guard_packages is not defined
+
+- name: The kernel the host will boot is planned and complete
+  ansible.builtin.assert:
+    that: kernel_guard_problems | length == 0
+    fail_msg: |-
+      Not rebooting: {{ kernel_guard_problems | join(' ') }}
+      Nothing was rebooted; the host still runs {{ kernel_guard_running }}. Fix it through a new plan
+      (`hostwright plan <host>` shows the kernel change), or remove the unplanned kernel packages.
+    quiet: true
+  vars:
+    kernel_guard_running: "{{ kernel_guard_kernel | default(ansible_kernel) }}"
+    kernel_guard_problems: >-
+      {{ (kernel_guard_packages if kernel_guard_packages is defined else kernel_guard_dpkg.stdout_lines)
+         | hw_reboot_problems(kernel_guard_running, kernel_guard_planned | default('')) }}
