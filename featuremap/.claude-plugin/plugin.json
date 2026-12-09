@@ -1,0 +1,5 @@
+{
+  "name": "featuremap",
+  "version": "0.0.1",
+  "description": "Map a codebase's features for humans and agents: how each one is used, in what order and with what data, who uses it, and the code path behind it. Every claim carries its evidence. Works on legacy code and keeps greenfield maps current."
+}
