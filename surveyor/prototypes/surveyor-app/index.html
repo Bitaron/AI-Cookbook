@@ -222,11 +222,6 @@ pre.code{background:var(--soft);border-radius:10px;padding:14px;overflow-x:auto;
 <div class="app">
   <header class="top">
     <div class="brand">surveyor <small>prototype · enterprise todo app</small></div>
-    <nav class="switch" id="switch" aria-label="Prototype">
-      <button data-v="terminal">1 · Terminal + viewer</button>
-      <button data-v="map">2 · Map</button>
-      <button data-v="pages">3 · Pages</button>
-    </nav>
     <div class="topr">
       <span class="muted" style="font-size:13px" id="live"><span class="livedot"></span>offline</span>
       <button class="ghost" id="btn-concepts">Concepts</button>
@@ -235,9 +230,7 @@ pre.code{background:var(--soft);border-radius:10px;padding:14px;overflow-x:auto;
     </div>
   </header>
   <main class="stage">
-    <section class="view" id="v-terminal"></section>
-    <section class="view" id="v-map"></section>
-    <section class="view" id="v-pages"></section>
+    <section class="view on" id="v-pages"></section>
   </main>
   <footer class="next" id="next"></footer>
 </div>

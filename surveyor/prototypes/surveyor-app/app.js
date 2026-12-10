@@ -1,4 +1,4 @@
-// PROTOTYPE — throwaway. Three designs over one Engine state: terminal + viewer, map, pages.
+// PROTOTYPE — throwaway. The pages design over one Engine state.
 (function () {
   'use strict';
   var $ = function (id) { return document.getElementById(id); };
@@ -15,7 +15,7 @@
 
   var cfg = Object.assign({}, Engine.DEFAULT, store('cfg') || {});
   var S = Engine.init(cfg);
-  var UI = { view: store('view') || 'terminal', focus: null, tab: 'decide', page: null, qa: {}, live: false, player: null, drawer: null, draft: {} };
+  var UI = { view: 'pages', focus: null, tab: 'decide', page: null, qa: {}, live: false, player: null, drawer: null, draft: {} };
 
   // ------------------------------------------------------------------ actions
   function act(a) {
@@ -134,7 +134,7 @@
   }
   function mountPlayer() {
     if (UI.player) { UI.player.destroy(); UI.player = null; }
-    var host = document.querySelector('.view.on #anim-host, .drawer.on #anim-host');
+    var host = document.querySelector('.drawer.on #anim-host');
     if (!host || !UI.focus) return;
     var t = S.tickets[UI.focus];
     UI.player = DIAGRAMS.Player(host, t.animation, function (i, n, text) {
@@ -186,107 +186,6 @@
         render();
       }, 450);
     }
-  }
-
-  // ------------------------------------------------------------------ view 1: terminal + viewer
-  function viewTerminal() {
-    var lines = S.log.map(function (l) {
-      var cls = { you: 'you', surveyor: 'sv', subagent: 'sub', system: 'sys' }[l.who];
-      return '<div class="ln ' + cls + '">' + esc(l.text) + '</div>';
-    }).join('');
-    if (!S.log.length) lines = '<div class="ln sys">~/work/enterprise-todo $  (empty folder)</div>';
-    var p = Engine.primary(S), prompt = '';
-    if (S.phase === 'idle') {
-      prompt = '<form data-form="cmd"><span class="mono" style="color:var(--term-acc)">› </span><input id="cmd" value="/surveyor enterprise todo app" aria-label="Command" style="width:calc(100% - 24px)"></form><div class="hint">Press Enter to run it.</div>';
-    } else {
-      var items = [];
-      if (S.round && S.round.open) {
-        S.round.ids.forEach(function (id) {
-          var t = S.tickets[id], need = Engine.needsAnswer(S, t);
-          items.push({ act: 'focus', id: id, text: id + '  ' + t.q.slice(0, 58) + (t.q.length > 58 ? '…' : '') + '  — ' + (need ? 'needs you' : t.status === 'tentative' && !t.ready ? 'agent decided' : 'answered') });
-        });
-      } else if (p.choose) {
-        p.choose.forEach(function (id) { items.push({ act: 'pick', id: id, text: 'start a session on ' + id + '  ' + S.tickets[id].q.slice(0, 50) + '…' }); });
-      }
-      prompt = items.map(function (it, i) {
-        return '<button class="choice ' + (UI.focus === it.id ? 'on' : '') + '" data-act="' + it.act + '" data-id="' + it.id + '"><span class="k">[' + (i + 1) + ']</span> ' + esc(it.text) + '</button>';
-      }).join('') + (p.action ? '<button class="choice" data-act="primary"><span class="k">[↵]</span> ' + esc(p.label) + '</button>' : '') +
-        '<div class="hint">' + (S.round && S.round.open ? 'Answer in the viewer →  ·  numbers pick a line  ·  Enter continues' : 'Enter continues  ·  numbers pick a line') + '</div>';
-    }
-    return '<div class="term-grid"><div class="term"><div class="lines" id="term-lines">' + lines + '</div><div class="prompt">' + prompt + '</div></div>' +
-      '<div class="viewer" id="viewer">' + viewerBody() + '</div></div>';
-  }
-  function viewerBody() {
-    if (UI.focus) return '<div class="urlbar">localhost · surveyor viewer · ' + esc(UI.focus) + '</div>' + brief(UI.focus);
-    var pg = S.pages.filter(function (x) { return x.id === UI.page; })[0] || S.pages[S.pages.length - 1];
-    if (pg) return '<div class="urlbar">localhost · surveyor viewer · ' + esc(pg.title) + '</div>' + pageBody(pg, true);
-    return '<div class="empty"><h2 style="color:var(--ink);margin-bottom:6px">The viewer</h2><p>Long explanations, diagrams and animations open here, so the terminal stays two lines per step.</p><p>Run the command on the left to start.</p></div>';
-  }
-
-  // ------------------------------------------------------------------ view 2: map
-  function depthOf(t, seen) {
-    seen = seen || {};
-    var bs = (t.blockedBy || []).filter(function (b) { var x = S.tickets[b]; return x && x.floor === t.floor; });
-    if (!bs.length || seen[t.id]) return 0;
-    seen[t.id] = 1;
-    return 1 + Math.max.apply(null, bs.map(function (b) { return depthOf(S.tickets[b], seen); }));
-  }
-  function viewMap() {
-    var front = Engine.frontier(S).map(function (t) { return t.id; });
-    var h = '<div class="map">';
-    if (S.phase === 'idle') {
-      return h + '<div class="dest"><div class="k">Empty folder</div><p style="margin:6px 0 12px">Nothing is mapped yet. The map grows as surveyor charts it: a destination at the top, floors below it, fog where nothing is known.</p><button class="primary" data-act="primary">Run /surveyor enterprise todo app</button></div></div>';
-    }
-    var dl = ['dst1', 'dst2', 'dst3'].map(function (id) { return S.tickets[id]; });
-    var destDone = dl.every(function (t) { return t.status === 'locked'; });
-    h += '<div class="dest"><div class="k">Destination</div>' + (destDone ? '<p style="margin:6px 0 0;font-size:16px">' + esc(CONTENT.DESTINATION) + '</p>'
-      : '<div class="tix" style="grid-auto-flow:row;grid-template-columns:repeat(auto-fit,minmax(220px,1fr))">' + dl.map(function (t) { return tkBtn(t, false); }).join('') + '</div>') + '</div>';
-    h += '<div class="floors">';
-    Engine.FLOOR_IDS.forEach(function (fid) {
-      var f = CONTENT.FLOORS.filter(function (x) { return x.id === fid; })[0];
-      var charted = S.charted.indexOf(fid) >= 0;
-      var tix = S.order.map(function (id) { return S.tickets[id]; }).filter(function (t) { return t.floor === fid; });
-      var allDone = charted && tix.every(function (t) { return ['locked', 'fact', 'moot'].indexOf(t.status) >= 0; });
-      var cur = S.cfg.floors ? S.cur === fid : charted && !allDone;
-      var builds = S.buildOrder.map(function (id) { return S.build[id]; }).filter(function (b) { return b.floor === fid; });
-      if (!charted) {
-        var fog = [f.blurb].concat(S.fog[fid] || []);
-        h += '<div class="floor fog"><h4>' + esc(f.name) + ' <span class="chip">fog</span><span class="fognotes">' + fog.map(esc).join(' · ') + '</span></h4></div>';
-        return;
-      }
-      var cols = {};
-      tix.forEach(function (t) { var d = depthOf(t); (cols[d] = cols[d] || []).push(t); });
-      h += '<div class="floor ' + (cur ? 'cur' : '') + (allDone ? ' done' : '') + '" data-floor="' + fid + '"><h4>' + esc(f.name) + ' ' +
-        (allDone ? '<span class="chip ok">clear</span>' : cur ? '<span class="chip acc">current</span>' : '') + (builds.length ? ' <span class="chip ok">' + builds.length + ' build tickets</span>' : '') + '</h4>' +
-        '<div class="tix" data-tix="' + fid + '"><svg class="edges"></svg>' + Object.keys(cols).sort().map(function (d) {
-          return '<div class="col">' + cols[d].map(function (t) { return tkBtn(t, front.indexOf(t.id) >= 0); }).join('') + '</div>';
-        }).join('') + '</div></div>';
-    });
-    h += '</div><div class="legend"><span><span class="chip you">needs you</span> waiting for your answer</span><span><span class="chip acc">frontier</span> ready to be worked</span><span><span class="chip">fog</span> not yet charted</span><span>Arrows: what a decision waits on.</span></div></div>';
-    return h;
-  }
-  function tkBtn(t, isFront) {
-    var needs = S.round && S.round.open && S.round.ids.indexOf(t.id) >= 0 && Engine.needsAnswer(S, t);
-    return '<button class="tk ' + t.status + (needs ? ' needs' : '') + (isFront ? ' front' : '') + (UI.focus === t.id && UI.drawer === 'brief' ? ' sel' : '') + '" data-act="open" data-id="' + t.id + '" data-tk="' + t.id + '">' +
-      '<span class="id">' + t.id + '</span>' + esc(t.q.length > 72 ? t.q.slice(0, 70) + '…' : t.q) + '<span class="st">' + statusChip(t) + (isFront && !needs ? ' <span class="chip acc">frontier</span>' : '') + '</span></button>';
-  }
-  function drawEdges() {
-    document.querySelectorAll('#v-map [data-tix]').forEach(function (box) {
-      var svg = box.querySelector('svg.edges'); if (!svg) return;
-      var br = box.getBoundingClientRect(), paths = '';
-      box.querySelectorAll('[data-tk]').forEach(function (el) {
-        var t = S.tickets[el.getAttribute('data-tk')];
-        (t.blockedBy || []).forEach(function (b) {
-          var from = box.querySelector('[data-tk="' + b + '"]'); if (!from) return;
-          var a = from.getBoundingClientRect(), c = el.getBoundingClientRect();
-          var x1 = a.right - br.left + box.scrollLeft, y1 = a.top + a.height / 2 - br.top, x2 = c.left - br.left + box.scrollLeft, y2 = c.top + c.height / 2 - br.top;
-          var mx = (x1 + x2) / 2;
-          paths += '<path d="M' + x1 + ',' + y1 + ' C' + mx + ',' + y1 + ' ' + mx + ',' + y2 + ' ' + (x2 - 2) + ',' + y2 + '"/>';
-        });
-      });
-      svg.setAttribute('width', box.scrollWidth); svg.setAttribute('height', box.scrollHeight);
-      svg.innerHTML = paths;
-    });
   }
 
   // ------------------------------------------------------------------ view 3: pages
@@ -445,19 +344,11 @@
 
   // ------------------------------------------------------------------ render
   function render() {
-    document.querySelectorAll('#switch button').forEach(function (b) { b.classList.toggle('on', b.getAttribute('data-v') === UI.view); });
-    ['terminal', 'map', 'pages'].forEach(function (v) { $('v-' + v).classList.toggle('on', v === UI.view); });
-    var v = $('v-' + UI.view);
+    var v = $('v-pages');
     var keepScroll = v.scrollTop;
-    v.innerHTML = UI.view === 'terminal' ? viewTerminal() : UI.view === 'map' ? viewMap() : viewPages();
+    v.innerHTML = viewPages();
     v.scrollTop = keepScroll;
     $('next').innerHTML = nextBar();
-    if (UI.view === 'terminal') { var tl = $('term-lines'); if (tl) tl.scrollTop = tl.scrollHeight; var c = $('cmd'); if (c && document.activeElement !== c) c.focus(); }
-    if (UI.view === 'map') requestAnimationFrame(function () {
-      drawEdges();
-      if (UI.mapScrolled !== S.cur) { var cf = document.querySelector('#v-map .floor.cur'); if (cf) cf.scrollIntoView({ block: 'nearest' }); UI.mapScrolled = S.cur; }
-    });
-    // briefing drawer for map and pages
     if (UI.drawer === 'brief' && UI.focus) { $('d-brief-title').textContent = UI.focus; $('d-brief-body').innerHTML = brief(UI.focus); }
     if (UI.drawer === 'judge') renderJudge();
     if (UI.tab === 'animation') mountPlayer(); else if (UI.player) { UI.player.destroy(); UI.player = null; }
@@ -465,14 +356,11 @@
 
   function openTicket(id) {
     UI.focus = id; UI.tab = 'decide';
-    if (UI.view === 'terminal') { if (UI.drawer) openDrawer(null); render(); }
-    else openDrawer('brief');
+    openDrawer('brief');
   }
 
   // ------------------------------------------------------------------ events
   document.addEventListener('click', function (ev) {
-    var sw = ev.target.closest('#switch button');
-    if (sw) { UI.view = sw.getAttribute('data-v'); store('view', UI.view); if (UI.drawer === 'brief') openDrawer(null); render(); return; }
     if (ev.target.closest('[data-close]') || ev.target === $('scrim')) { pendingCfg = null; openDrawer(null); return; }
     var el = ev.target.closest('[data-act]'); if (!el) return;
     var A = el.getAttribute('data-act'), id = el.getAttribute('data-id');
@@ -498,28 +386,15 @@
   document.addEventListener('submit', function (ev) {
     ev.preventDefault();
     var f = ev.target, kind = f.getAttribute('data-form');
-    if (kind === 'cmd') { act({ type: 'START', cmd: f.querySelector('input').value.trim() || '/surveyor enterprise todo app' }); return; }
     var q = f.querySelector('input').value.trim(); if (!q) return;
     ask(f.getAttribute('data-id'), q, kind);
   });
   document.addEventListener('keydown', function (ev) {
     if (ev.key === 'Escape' && UI.drawer) { pendingCfg = null; openDrawer(null); return; }
-    var typing = /INPUT|TEXTAREA/.test(document.activeElement.tagName) && document.activeElement.id !== 'cmd';
-    if (typing || UI.drawer || UI.view !== 'terminal' || S.phase === 'idle') return;
-    if (ev.key === 'Enter') { var p = Engine.primary(S); if (p.action) { ev.preventDefault(); act(p.action); } return; }
-    if (/^[1-9]$/.test(ev.key)) {
-      var t = UI.focus && S.tickets[UI.focus];
-      // in the viewer, digits answer the focused card; otherwise they pick a terminal line
-      if (t && S.round && S.round.open && Engine.needsAnswer(S, t) && t.kind !== 'research' && (S.cfg.cards || t.status === 'tentative')) {
-        var i = +ev.key - 1; if (i < t.options.length) act({ type: 'ANSWER', id: t.id, choice: i }); return;
-      }
-      var lines = document.querySelectorAll('#v-terminal .choice[data-id]'); var ln = lines[+ev.key - 1]; if (ln) ln.click();
-    }
   });
   $('btn-concepts').onclick = function () { pendingCfg = null; openDrawer('concepts'); };
   $('btn-judge').onclick = function () { openDrawer('judge'); };
   $('btn-restart').onclick = function () { restart(); };
-  window.addEventListener('resize', function () { if (UI.view === 'map') drawEdges(); });
 
   fetch('/api/health').then(function (r) { return r.json(); }).then(function (j) {
     UI.live = !!j.live;
