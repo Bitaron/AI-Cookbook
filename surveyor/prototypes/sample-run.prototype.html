@@ -1,0 +1,1009 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>surveyor sample run</title>
+<meta name="claude:search" content="An interactive prototype of a planning workflow that turns a software effort into agent-ready build tickets, run on a sample invoicing app. You step through guided walkthroughs or free-play buttons and watch decision cards, floors, build tickets and a running token and dollar cost ledger update. It compares the estimated cost and human minutes against a one-ticket-per-session planning flow.">
+<!-- serve over http (python3 -m http.server) or open directly; no external resources -->
+
+<!-- PROTOTYPE — throwaway. Answers: does surveyor's flow hold together on a real-shaped project, and what does it cost in tokens and human minutes? -->
+<style>
+:root{
+  --bg:#f7f7f5; --panel:#ffffff; --ink:#1d1d1b; --muted:#6b6b66; --line:#e3e2dd;
+  --accent:#2f6fde; --accent-soft:#e6eefc; --ok:#1f7a4d; --ok-soft:#e3f3ea;
+  --warn:#9a5b00; --warn-soft:#fbf0dc; --bad:#b3261e; --bad-soft:#fbe5e3; --chip:#efeee9;
+}
+@media (prefers-color-scheme: dark){ :root:not([data-theme="light"]){
+  --bg:#151515; --panel:#1e1e1d; --ink:#ecebe6; --muted:#a09f99; --line:#33332f;
+  --accent:#7aa7ff; --accent-soft:#1d2a44; --ok:#6fcf97; --ok-soft:#18301f;
+  --warn:#f0b65a; --warn-soft:#3a2c12; --bad:#ff8a80; --bad-soft:#3d1a17; --chip:#2a2a27;
+}}
+:root[data-theme="dark"]{
+  --bg:#151515; --panel:#1e1e1d; --ink:#ecebe6; --muted:#a09f99; --line:#33332f;
+  --accent:#7aa7ff; --accent-soft:#1d2a44; --ok:#6fcf97; --ok-soft:#18301f;
+  --warn:#f0b65a; --warn-soft:#3a2c12; --bad:#ff8a80; --bad-soft:#3d1a17; --chip:#2a2a27;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif}
+main{max-width:1280px;margin:0 auto;padding:24px 16px 64px}
+h1{font-size:22px;margin:0 0 4px}
+h2{font-size:15px;margin:0 0 10px;letter-spacing:.01em}
+h3{font-size:13px;margin:14px 0 6px;color:var(--muted);text-transform:uppercase;letter-spacing:.06em}
+p{margin:6px 0}
+.muted{color:var(--muted)}
+.question{background:var(--panel);border:1px solid var(--line);border-left:4px solid var(--accent);padding:12px 14px;border-radius:8px;margin:12px 0 18px}
+.grid{display:grid;grid-template-columns:380px 1fr;gap:16px;align-items:start}
+@media (max-width:900px){.grid{grid-template-columns:1fr}}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px;margin-bottom:16px;min-width:0}
+button{font:inherit;border:1px solid var(--line);background:var(--panel);color:var(--ink);border-radius:7px;padding:5px 10px;cursor:pointer}
+button:hover{border-color:var(--accent)}
+button.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+button.small{padding:2px 8px;font-size:12px}
+button:disabled{opacity:.45;cursor:default}
+.btns{display:flex;flex-wrap:wrap;gap:6px}
+.tabs{display:flex;flex-wrap:wrap;gap:4px;margin-bottom:10px}
+.tabs button{border-radius:999px;font-size:12.5px}
+.tabs button.on{background:var(--accent-soft);border-color:var(--accent);color:var(--accent)}
+ol.steps{padding-left:20px;margin:8px 0}
+ol.steps li{margin:4px 0}
+ol.steps li.done{color:var(--muted)}
+ol.steps li.done button{text-decoration:line-through}
+.kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-bottom:16px}
+@media (max-width:700px){.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.kpi{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px 12px}
+.kpi .v{font-size:22px;font-weight:600;font-variant-numeric:tabular-nums}
+.kpi .l{font-size:12px;color:var(--muted)}
+.kpi .s{font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}
+.chip{display:inline-block;font-size:11.5px;padding:1px 7px;border-radius:999px;background:var(--chip);color:var(--muted);margin-right:4px;white-space:nowrap}
+.chip.locked,.chip.fact,.chip.ready-for-agent,.chip.built,.chip.intaken,.chip.published{background:var(--ok-soft);color:var(--ok)}
+.chip.tentative,.chip.briefed,.chip.sweeping,.chip.rework,.chip.draft{background:var(--warn-soft);color:var(--warn)}
+.chip.superseded,.chip.moot,.chip.out-of-scope{background:var(--bad-soft);color:var(--bad);text-decoration:line-through}
+.chip.lb{background:var(--bad-soft);color:var(--bad)}
+.chip.open{background:var(--accent-soft);color:var(--accent)}
+.banner{border-radius:8px;padding:10px 12px;margin-bottom:12px}
+.banner.ok{background:var(--ok-soft)}
+.banner.bad{background:var(--bad-soft);color:var(--bad)}
+.banner ul{margin:4px 0 0;padding-left:18px}
+.card{border:1px solid var(--line);border-radius:9px;padding:10px 12px;margin:8px 0}
+.card.needs{border-left:4px solid var(--bad)}
+.card.tent{border-left:4px solid var(--warn)}
+.card.done{opacity:.7}
+.card .q{font-weight:600}
+.card dl{display:grid;grid-template-columns:88px 1fr;gap:2px 8px;margin:6px 0;font-size:12.5px}
+.card dt{color:var(--muted)}
+.card dd{margin:0}
+table{border-collapse:collapse;width:100%;font-size:12.5px;font-variant-numeric:tabular-nums}
+th,td{text-align:left;padding:4px 6px;border-bottom:1px solid var(--line);vertical-align:top}
+th{color:var(--muted);font-weight:500}
+td.n,th.n{text-align:right}
+.scroll{overflow-x:auto}
+.ledger{max-height:340px;overflow:auto}
+pre.trace{background:var(--chip);border-radius:8px;padding:10px;font:12px/1.5 ui-monospace,Menlo,Consolas,monospace;max-height:220px;overflow:auto;white-space:pre-wrap;margin:0}
+.gauge{height:10px;background:var(--chip);border-radius:99px;overflow:hidden;margin:4px 0}
+.gauge>div{height:100%;background:var(--accent)}
+.floors{display:flex;flex-direction:column-reverse;gap:6px}
+.floor{border:1px solid var(--line);border-radius:8px;padding:8px 10px}
+.floor.cur{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent) inset}
+.floor .fog{font-size:12.5px;color:var(--muted);font-style:italic}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+select{font:inherit;padding:3px 6px;border-radius:6px;border:1px solid var(--line);background:var(--panel);color:var(--ink)}
+details summary{cursor:pointer;color:var(--muted)}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+@media (max-width:1100px){.two{grid-template-columns:1fr}}
+.changed{background:var(--accent-soft);border-radius:8px;padding:8px 12px;margin-bottom:12px;font-size:13px}
+.changed ul{margin:2px 0 0;padding-left:18px}
+</style>
+</head>
+<body>
+<main>
+  <h1>surveyor: a sample run, with token cost</h1>
+  <p class="muted">Throwaway prototype on the <code>prototype/surveyor-sample-run</code> branch. Nothing here talks to Claude or beads; every number is computed from the cost model below.</p>
+  <div class="question">
+    <strong>Question this answers.</strong> Does surveyor's flow (size first; chart a floor; sweep rounds of assumption cards; dives; prototypes; spec; ready-for-agent tickets; build; intake; supersede) hold together on a realistic project? What does it cost in <em>tokens, dollars and human minutes</em> compared with today's wayfinder flow (one decision ticket per session, then <code>to-spec</code> and <code>to-tickets</code>)?
+    <p class="muted" style="margin-top:8px"><strong>Sample project: Tallybook</strong>, a small invoicing app for freelancers (TypeScript, Express, SQLite). The three efforts are sized differently on purpose: a rounding bug (small), CSV export (medium), and online payments (large).</p>
+  </div>
+
+  <div class="kpis" id="kpis"></div>
+
+  <div class="grid">
+    <div>
+      <section class="panel">
+        <h2>Guided walkthroughs</h2>
+        <div class="tabs" id="tabs"></div>
+        <div id="walk"></div>
+      </section>
+      <section class="panel">
+        <h2>Free play</h2>
+        <p class="muted" style="margin-top:0">Every action is always clickable. Illegal ones are refused with a reason, which is part of what is being tested. Card-level actions are on the cards themselves.</p>
+        <div class="btns" id="free"></div>
+        <h3>Models</h3>
+        <div id="models"></div>
+      </section>
+      <section class="panel">
+        <h2>beads trace</h2>
+        <p class="muted" style="margin-top:0">The <code>bd</code> commands surveyor would run, following the README's mapping.</p>
+        <pre class="trace" id="trace"></pre>
+      </section>
+    </div>
+    <div>
+      <div id="last"></div>
+      <section class="panel" id="round"></section>
+      <div class="two">
+        <section class="panel" id="map"></section>
+        <section class="panel" id="tickets"></section>
+      </div>
+      <section class="panel" id="cost"></section>
+      <section class="panel">
+        <h2>Cost model assumptions</h2>
+        <div id="assumptions"></div>
+      </section>
+    </div>
+  </div>
+</main>
+
+<!-- ===================================================================
+     The portable module. Pure: no DOM. Liftable into surveyor later.
+     Surveyor.init() -> state;  Surveyor.dispatch(state, action) -> state
+     =================================================================== -->
+<script id="surveyor-model">
+const Surveyor = (() => {
+
+// ---- Prices: $ per million tokens, Anthropic API list price (claude-api skill, cached 2026-11-03).
+// Cache writes (5-minute TTL) cost 1.25x input. Cache reads: 0.05x on Opus 5.5 / Sonnet 5.5.
+// Haiku 5.5 cache read is ASSUMED at 0.1x (not stated in the skill).
+const PRICES = {
+  'claude-opus-5-5':   { label: 'Opus 5.5',   in: 4.00, out: 20.00, read: 0.20 },
+  'claude-sonnet-5-5': { label: 'Sonnet 5.5', in: 2.00, out: 10.00, read: 0.10 },
+  'claude-haiku-5-5':  { label: 'Haiku 5.5',  in: 0.10, out: 0.50,  read: 0.01 },
+};
+const CACHE_WRITE = 1.25;
+
+// ---- Token sizes. Estimates, not measurements. Output figures include thinking tokens.
+const K = {
+  SYS: 18000,          // Claude Code system prompt + tool definitions (shared, already cached)
+  SKILL: 6000,         // surveyor SKILL.md + the mode reference loaded on demand
+  SUB_SKILL: 2500,     // instructions a subagent is started with
+  MAP_BASE: 1500,      // destination + floor epic as read at session start
+  MAP_PER_TICKET: 300, // each decision ticket's line in `bd list --json`
+  CARD_OUT: 450,       // one assumption card as returned by a briefing subagent
+  WF_SKILL: 5000,      // wayfinder SKILL.md (baseline)
+};
+
+// Each profile describes one agent run: a fresh context of `start` tokens, `turns` model calls,
+// each call reading `toolIn` tokens of tool results and writing `out` tokens (last call: `finalOut`).
+const P = {
+  explore:   { role: 'research', start: K.SYS + K.SUB_SKILL + 800,  turns: 10, toolIn: 4000, out: 300, finalOut: 1500, why: 'maps the codebase for the floor' },
+  research:  { role: 'research', start: K.SYS + K.SUB_SKILL + 400,  turns: 5,  toolIn: 3500, out: 200, finalOut: 600,  why: 'answers a fact; never sees the leaning' },
+  brief:     { role: 'brief',    start: K.SYS + K.SUB_SKILL + 1200, turns: 6,  toolIn: 3000, out: 300, finalOut: K.CARD_OUT, why: 'reads code and writes one card' },
+  prototype: { role: 'brief',    start: K.SYS + K.SUB_SKILL + 1500, turns: 18, toolIn: 2000, out: 1200, finalOut: 500, why: 'builds variants; does not pick one' },
+  dive:      { role: 'main',     start: K.SYS + K.SKILL + 4000,     turns: 8,  toolIn: 2500, out: 900, finalOut: 400,  why: 'side session: ticket + its decisions only' },
+  intake:    { role: 'brief',    start: K.SYS + K.SUB_SKILL + 1500, turns: 8,  toolIn: 5000, out: 300, finalOut: 800,  why: 'reads closed tickets and the diff' },
+  implement: { role: 'main',     start: K.SYS + 1500,               turns: 14, toolIn: 2500, out: 600, finalOut: 400,  why: 'small effort: just build it' },
+  // wayfinder baseline
+  wfTicket:  { start: K.SYS + K.WF_SKILL, turns: 12, toolIn: 2500, out: 700, finalOut: 600 },
+  wfSpec:    { start: K.SYS + 4000,       turns: 8,  toolIn: 2000, out: 900, finalOut: 3000 },
+  wfTickets: { start: K.SYS + 4000,       turns: 10, toolIn: 2000, out: 900, finalOut: 4000 },
+};
+
+// Human minutes. Estimates.
+const H = {
+  page: 1.0, readCard: 0.8, accept: 0.2, correct: 1.5, skimTentative: 0.15,
+  inline: 6.0, dive: 5.0, divePrompt: 0.5, pickPrototype: 3.0, ticketReview: 3.0,
+  supersede: 2.0, intakeReview: 2.0, sizeConfirm: 0.5, reviewDiff: 4.0,
+  wfQuestion: 2.5, wfQuestionsPerTicket: 3, wfFact: 1.0, wfSpec: 5.0, wfTickets: 6.0,
+};
+
+function agentRun(p, extraStart = 0) {
+  const t = { input: 0, cacheWrite: 0, cacheRead: 0, output: 0 };
+  let ctx = p.start + extraStart, prev = 0;
+  for (let i = 0; i < p.turns; i++) {
+    const shared = i === 0 ? K.SYS : prev;     // the prefix that is already in the cache
+    t.cacheRead += shared;
+    t.cacheWrite += ctx - shared;
+    const o = i === p.turns - 1 ? p.finalOut : p.out;
+    t.output += o;
+    prev = ctx;
+    ctx += o + (i < p.turns - 1 ? p.toolIn : 0);
+  }
+  t.peak = ctx;
+  return t;
+}
+
+function price(ev) {
+  const p = PRICES[ev.model];
+  return (ev.input * p.in + ev.cacheWrite * p.in * CACHE_WRITE + ev.cacheRead * p.read + ev.output * p.out) / 1e6;
+}
+
+// ---------------------------------------------------------------- sample project
+const EFFORTS = {
+  small: {
+    size: 'small', title: 'Fix: invoice totals round each line instead of the sum',
+    sizing: 'One file (src/money.ts), the cause is known (issue #41), and it fits one session.',
+  },
+  medium: {
+    size: 'medium', title: 'Export invoices to CSV for the accountant',
+    sizing: 'A few open questions, one module to extend (src/reports/), one session of planning.',
+    floors: [{ id: 'tb-m', name: 'CSV export', fog: [] }],
+    decisions: [
+      { id: 'm1', floor: 'tb-m', kind: 'research', q: 'Is there an existing export or report module?',
+        fact: 'Yes: src/reports/ builds PDF statements; its query layer can be reused.' },
+      { id: 'm2', floor: 'tb-m', kind: 'grilling', door: 'two-way', confidence: 'Confident', blockedBy: ['m1'],
+        q: 'One row per invoice line, not per invoice?', options: ['One row per line (recommended)', 'One row per invoice'], rec: 0,
+        evidence: 'The accountant\'s sample sheet (docs/accountant-sample.xlsx) is per line.', ifWrong: 'Change one query; cheap.', unblocks: ['M1'] },
+      { id: 'm3', floor: 'tb-m', kind: 'grilling', door: 'two-way', confidence: 'Unclear', blockedBy: ['m1'],
+        q: 'Leave voided invoices out of the export?', options: ['Leave them out (recommended)', 'Include them with a status column'], rec: 0,
+        evidence: 'Nothing in the code or docs says; the PDF statements leave them out.', ifWrong: 'The accountant reconciles against the wrong total.', unblocks: ['M1'] },
+    ],
+    tickets: [
+      { id: 'M1', floor: 'tb-m', title: 'Accountant downloads a CSV of invoices for a date range', restsOn: ['m2', 'm3'], blockers: [],
+        ac: 'Given invoices in March, choosing March 1–31 downloads one row per line with date, client, description, amount; voided invoices follow m3.' },
+    ],
+  },
+  large: {
+    size: 'large', title: 'Clients pay invoices online',
+    sizing: 'Foggy: a payment provider, a new money model, webhooks, refunds and reporting. More than one session.',
+    floors: [
+      { id: 'tb-f0', name: 'Foundation: money and payment state', fog: [] },
+      { id: 'tb-f1', name: 'Pay an invoice, end to end', fog: ['How a client reaches the pay page', 'Receipts', 'What "pending" looks like'] },
+      { id: 'tb-f2', name: 'Partial payments and refunds', fog: ['Refund rules', 'Partial payment UX'] },
+      { id: 'tb-f3', name: 'Reporting', fog: ['Payout reconciliation', 'Fees'] },
+    ],
+    decisions: [
+      { id: 'd1', floor: 'tb-f0', kind: 'research', q: 'Does the app support more than one currency today?',
+        fact: 'No. src/money.ts hard-codes USD and the invoices table has no currency column.' },
+      { id: 'd2', floor: 'tb-f0', kind: 'grilling', door: 'one-way', confidence: 'Likely',
+        q: 'Use the provider\'s hosted checkout page rather than an embedded card form?',
+        options: ['Hosted checkout (recommended)', 'Embedded card form', 'PayPal only'], rec: 0,
+        evidence: 'No card fields anywhere in src/views, so no PCI scope today; a hosted page keeps it that way. research/provider-comparison.md',
+        ifWrong: 'Switching later rewrites the pay flow and the webhook mapping (~2 build tickets).', unblocks: ['d4', 'd5', 'T3', 'T4'] },
+      { id: 'd3', floor: 'tb-f0', kind: 'grilling', door: 'one-way', confidence: 'Confident', blockedBy: ['d1'],
+        q: 'Store money as whole cents (integers) everywhere?', options: ['Whole cents (recommended)', 'Decimal strings'], rec: 0,
+        evidence: 'src/money.ts uses floats; the rounding bug in issue #41 comes from that. Single currency (d1).',
+        ifWrong: 'A later migration touches every amount column.', unblocks: ['T1', 'T2'] },
+      { id: 'd6', floor: 'tb-f0', kind: 'grilling', door: 'two-way', confidence: 'Likely',
+        q: 'Keep the provider keys in the existing .env loader (src/config.ts)?', options: ['.env loader (recommended)', 'A secrets manager'], rec: 0,
+        evidence: 'Every other secret is loaded there; deploys are one VM.', ifWrong: 'Move two variables later; cheap.', unblocks: ['T4'] },
+      { id: 'd8', floor: 'tb-f0', kind: 'grilling', door: 'two-way', confidence: 'Likely',
+        q: 'Style the card form to match the app theme?', options: ['Match the theme (recommended)', 'Provider default'], rec: 0,
+        evidence: 'src/styles/theme.css has tokens for inputs.', ifWrong: 'Cosmetic.', mootIf: { id: 'd2', choice: 0, why: 'A hosted checkout page has no card form of ours.' } },
+      { id: 'd4', floor: 'tb-f0', kind: 'grilling', door: 'two-way', confidence: 'Confident', blockedBy: ['d2'],
+        q: 'Make webhook handling idempotent by recording each processed provider event id?',
+        options: ['Record event ids (recommended)', 'Re-read the payment from the provider on every event'], rec: 0,
+        evidence: 'The provider retries webhooks; the docs say to deduplicate on event id.', ifWrong: 'Duplicate payments on retries; easy to change.', unblocks: ['T3'] },
+      { id: 'd5', floor: 'tb-f0', kind: 'prototype', door: 'one-way', confidence: 'Unclear', blockedBy: ['d2'],
+        q: 'Which payment state model?',
+        options: ['A: a status on the invoice only (unpaid → paid)', 'B: payment records with their own states (pending → succeeded / failed / refunded)', 'C: an event-sourced ledger of payment events'], rec: 1,
+        evidence: 'Partial payments and refunds are on floor 2; A cannot represent them. Talk alone cannot settle B vs C, so prototype.',
+        ifWrong: 'Every later floor builds on it.', unblocks: ['T2', 'T3'],
+        discovers: [{ floor: 'tb-f2', fog: 'How tax is split across partial payments (surfaced by d5)' }] },
+      { id: 'e1', floor: 'tb-f1', kind: 'grilling', door: 'one-way', confidence: 'Unclear',
+        q: 'Clients reach the pay page through a signed link in the invoice email, not a client login?',
+        options: ['Signed link (recommended)', 'Client accounts with login'], rec: 0,
+        evidence: 'Clients have no accounts today (no users table for clients).', ifWrong: 'Adding accounts later is a whole floor.', unblocks: ['U1'] },
+      { id: 'e2', floor: 'tb-f1', kind: 'grilling', door: 'two-way', confidence: 'Likely',
+        q: 'Send receipts through the existing mailer (src/mail/)?', options: ['Existing mailer (recommended)', 'Provider-sent receipts'], rec: 0,
+        evidence: 'Invoices already go out through src/mail/.', ifWrong: 'Swap the sender; cheap.', unblocks: ['U2'] },
+      { id: 'e3', floor: 'tb-f1', kind: 'grilling', door: 'two-way', confidence: 'Unclear',
+        q: 'Show a "Payment processing" badge while a payment is pending?', options: ['Badge (recommended)', 'Keep "Unpaid" until confirmed'], rec: 0,
+        evidence: 'Hosted checkout can leave a payment pending for minutes (bank debits).', ifWrong: 'Confused clients pay twice.', unblocks: ['U3'] },
+    ],
+    tickets: [
+      { id: 'T1', floor: 'tb-f0', title: 'Amounts are whole cents end to end', restsOn: ['d3'], blockers: [],
+        ac: 'Creating an invoice with lines 0.10 + 0.20 shows a total of 0.30; existing invoices migrate without changing any total.' },
+      { id: 'T2', floor: 'tb-f0', title: 'A payment has its own lifecycle', restsOn: ['d5', 'd3'], blockers: ['T1'],
+        ac: 'A payment starts pending and becomes succeeded or failed; an invoice is paid when its succeeded payments cover the total.' },
+      { id: 'T3', floor: 'tb-f0', title: 'Provider events are applied exactly once', restsOn: ['d4', 'd2'], blockers: ['T2'],
+        ac: 'Replaying the same provider notification twice records one payment.' },
+      { id: 'T4', floor: 'tb-f0', title: 'Freelancer\'s client clicks Pay and lands on the hosted checkout', restsOn: ['d2', 'd6'], blockers: ['T2'],
+        ac: 'Pay on an unpaid invoice opens the provider page for the right amount; cancelling returns to the invoice.' },
+      { id: 'U1', floor: 'tb-f1', title: 'Client pays from the emailed link', restsOn: ['e1'], blockers: [],
+        ac: 'The link in the invoice email opens the invoice without a login; a tampered link is refused.' },
+      { id: 'U2', floor: 'tb-f1', title: 'Client gets a receipt', restsOn: ['e2'], blockers: ['U1'],
+        ac: 'A succeeded payment emails a receipt with the amount and invoice number.' },
+      { id: 'U3', floor: 'tb-f1', title: 'Invoice shows a payment in progress', restsOn: ['e3'], blockers: ['U1'],
+        ac: 'While a payment is pending the invoice follows e3; it updates when the payment settles.' },
+    ],
+    intake: {
+      'tb-f0': {
+        finding: 'Build of T3: the provider sends a new event id on each retry of checkout.completed, so deduplicating on event id double-counted two test payments. Deduplicate on the checkout session id instead.',
+        supersede: { id: 'd4', newId: 'd4b', q: 'Make webhook handling idempotent by keying on the checkout session id?', option: 'Key on the checkout session id' },
+        glossary: ['Payment attempt: one trip through the hosted checkout; a payment can have several.'],
+      },
+    },
+  },
+};
+
+const MODELS = Object.keys(PRICES);
+
+// ---------------------------------------------------------------- state
+function init() {
+  return {
+    effort: null, phase: 'unsized', title: '', sizing: '',
+    floors: [], cur: -1, decisions: {}, order: [], tickets: {}, ticketOrder: [],
+    round: null, roundCount: 0, spec: {}, findings: [], glossary: [],
+    main: { session: 0, ctx: 0, peak: 0 },
+    ledger: [], baseline: [], human: [], trace: [],
+    stats: { accepted: 0, corrected: 0, superseded: 0, reworked: 0, cards: 0 },
+    settings: { main: 'claude-opus-5-5', brief: 'claude-sonnet-5-5', research: 'claude-haiku-5-5' },
+    last: { label: 'Start', changes: [], refused: null },
+  };
+}
+
+const clone = (x) => JSON.parse(JSON.stringify(x));
+const resolved = (d) => d && ['locked', 'fact'].includes(d.status);
+const isUndecided = (d) => ['open', 'briefed', 'tentative'].includes(d.status);
+const floorOf = (s) => s.floors[s.cur];
+const modelFor = (s, role) => s.settings[role === 'main' ? 'main' : role === 'research' ? 'research' : 'brief'];
+
+function charge(s, step, who, profile, note, extraStart = 0) {
+  const t = agentRun(profile, extraStart);
+  s.ledger.push({ step, who, model: modelFor(s, profile.role), note: note || profile.why, ...t });
+}
+function mainTurn(s, step, newIn, out, note) {
+  if (!s.main.session) startSession(s, step);
+  const ev = { step, who: `main session ${s.main.session}`, model: s.settings.main, input: 0,
+               cacheRead: s.main.ctx, cacheWrite: newIn, output: out, note };
+  s.main.ctx += newIn + out; s.main.peak = Math.max(s.main.peak, s.main.ctx);
+  s.ledger.push(ev);
+}
+function startSession(s, step) {
+  s.main.session += 1;
+  const mapTokens = K.MAP_BASE + K.MAP_PER_TICKET * s.order.length;
+  s.main.ctx = K.SYS; // cached already
+  s.main.peak = Math.max(s.main.peak, s.main.ctx);
+  // first turn of a session writes the skill + map into the cache
+  s.ledger.push({ step, who: `main session ${s.main.session}`, model: s.settings.main, input: 0,
+    cacheRead: K.SYS, cacheWrite: K.SKILL + mapTokens, output: 400, note: 'new session: loads the skill and the map (bd list --json)' });
+  s.main.ctx += K.SKILL + mapTokens + 400;
+}
+function human(s, step, minutes, note) { s.human.push({ step, minutes, note }); }
+function baseline(s, step, profile, minutes, note, extraStart = 0) {
+  const t = agentRun(profile, extraStart);
+  s.baseline.push({ step, model: s.settings.main, minutes, note, ...t });
+}
+function bd(s, line) { s.trace.push(line); }
+
+function refuse(s, label, reasons) {
+  const n = clone(s);
+  n.last = { label, changes: [], refused: Array.isArray(reasons) ? reasons : [reasons] };
+  return n;
+}
+
+function frontier(s) {
+  const f = floorOf(s); if (!f) return [];
+  return s.order.map((id) => s.decisions[id]).filter((d) =>
+    d.floor === f.id && d.status === 'open' && (d.blockedBy || []).every((b) => resolved(s.decisions[b])));
+}
+
+function readiness(s, t) {
+  const reasons = [];
+  for (const r of t.restsOn) {
+    const d = s.decisions[r];
+    if (!d) reasons.push(`rests on ${r}, which does not exist`);
+    else if (d.status === 'superseded') reasons.push(`rests on ${r}, which was superseded by ${d.supersededBy}`);
+    else if (!resolved(d)) reasons.push(`rests on ${r}, which is still ${d.status}`);
+  }
+  for (const b of t.blockers) if (!s.tickets[b]) reasons.push(`blocker ${b} is not a ticket`);
+  if (!t.ac) reasons.push('no acceptance criteria');
+  return { ok: reasons.length === 0, reasons };
+}
+
+// ---------------------------------------------------------------- reducer
+function dispatch(state, action) {
+  const s = clone(state);
+  const ch = [];
+  const label = describe(state, action);
+  const done = () => { s.last = { label, changes: ch, refused: null }; return s; };
+  const R = (why) => refuse(state, label, why);
+  const E = state.effort && EFFORTS[state.effort];
+
+  switch (action.type) {
+    case 'RESET': return init();
+
+    case 'SET_MODEL': {
+      s.settings[action.role] = action.model;
+      ch.push(`${action.role} model is now ${PRICES[action.model].label}; it prices actions from here on`);
+      return done();
+    }
+
+    case 'SIZE': {
+      if (state.effort) return R('This run is already sized. Reset to try another effort.');
+      const e = EFFORTS[action.effort];
+      s.effort = action.effort; s.title = e.title; s.sizing = e.sizing;
+      mainTurn(s, 'Size', 1500, 900, 'reads the request and skims the code to size it');
+      human(s, 'Size', H.sizeConfirm, 'confirm the size call');
+      ch.push(`Sized as ${e.size.toUpperCase()}: ${e.sizing}`);
+      if (e.size === 'small') { s.phase = 'implement'; ch.push('Small work gets no map and no tickets: surveyor implements it.'); }
+      else {
+        s.phase = 'chart';
+        s.floors = e.floors.map((f, i) => ({ ...clone(f), status: i === 0 ? 'next' : 'deferred' }));
+        for (const d of e.decisions) { s.decisions[d.id] = { ...clone(d), status: 'fog' }; }
+        bd(s, `bd create "${e.title}" --type epic --labels survey:map`);
+        for (const [i, f] of s.floors.entries()) {
+          bd(s, `bd create "${f.name}" --type epic --parent tb-map --labels survey:floor   # ${f.id}`);
+          if (i > 0) bd(s, `bd defer ${f.id}`);
+        }
+        if (e.size === 'large') ch.push(`Map with ${s.floors.length} floors; only floor 0 will be charted in detail, the rest stay fog.`);
+        else ch.push('Medium: one floor, one round of cards, then tickets.');
+      }
+      return done();
+    }
+
+    case 'IMPLEMENT': {
+      if (state.effort !== 'small') return R(state.effort ? 'Only small efforts are implemented directly; this one needs a map.' : 'Size the work first.');
+      if (state.phase === 'done') return R('Already implemented.');
+      charge(s, 'Implement', 'main session 1 (implementing)', P.implement);
+      human(s, 'Implement', H.reviewDiff, 'review the diff');
+      s.phase = 'done';
+      ch.push('Fixed in one session: sum in cents, round once. No tickets, no map.');
+      bd(s, '# no beads: the change is the plan');
+      return done();
+    }
+
+    case 'CHART': {
+      if (!E || E.size === 'small') return R(E ? 'Small efforts have no floors to chart.' : 'Size the work first.');
+      const prev = state.floors[state.cur];
+      const nextIdx = state.cur + 1;
+      if (prev && prev.status !== 'intaken') {
+        return R([`Floor "${prev.name}" is ${prev.status}. The next floor is charted only after the current one is built and its intake is done.`]);
+      }
+      if (nextIdx >= state.floors.length) return R('No floors left.');
+      const nf = s.floors[nextIdx];
+      const decs = s.order.length + E.decisions.filter((d) => d.floor === nf.id).length;
+      if (!E.decisions.some((d) => d.floor === nf.id)) return R(`Floor "${nf.name}" is beyond this prototype's script; it stays fog.`);
+      s.cur = nextIdx;
+      if (nextIdx > 0) { startSession(s, `Chart ${nf.id}`); ch.push(`New session ${s.main.session} for the new floor: context starts small again.`); }
+      charge(s, `Chart ${nf.id}`, 'explore subagent', P.explore);
+      mainTurn(s, `Chart ${nf.id}`, 1500 + 200 * decs, 2500, 'writes the floor\'s decision tickets');
+      nf.status = 'sweeping';
+      bd(s, `bd undefer ${nf.id}`);
+      for (const d of Object.values(s.decisions)) {
+        if (d.floor !== nf.id || d.status !== 'fog') continue;
+        d.status = 'open'; s.order.push(d.id);
+        const labels = [`survey:${d.kind}`]; if (d.door === 'one-way') labels.push('load-bearing');
+        bd(s, `bd create "${d.q}" --type decision --parent ${nf.id} --labels ${labels.join(',')}   # ${d.id}`);
+        for (const b of d.blockedBy || []) bd(s, `bd dep ${b} --blocks ${d.id}`);
+      }
+      nf.fog = nf.fog.filter(() => false);
+      ch.push(`Charted "${nf.name}": ${s.order.filter((id) => s.decisions[id].floor === nf.id).length} decision tickets. Floors above stay fog.`);
+      s.phase = 'sweep';
+      return done();
+    }
+
+    case 'BRIEF_ROUND': {
+      const f = floorOf(s);
+      if (!f || f.status !== 'sweeping') return R('No floor is being swept. Chart one first.');
+      if (state.round && state.round.open) return R('A round is already waiting for your answers.');
+      // facts first: research subagents, never asked
+      const facts = frontier(s).filter((d) => d.kind === 'research');
+      for (const d of facts) {
+        charge(s, `Round ${s.roundCount + 1}`, `research subagent (${d.id})`, P.research);
+        d.status = 'fact'; d.answer = d.fact;
+        bd(s, `bd close ${d.id} --reason "${d.fact}"`);
+        baseline(s, `Round ${s.roundCount + 1}`, P.wfTicket, H.wfFact, `${d.id}: one wayfinder session`, K.MAP_BASE + K.MAP_PER_TICKET * s.order.length);
+        ch.push(`${d.id} answered by research, not by you: "${d.fact}"`);
+      }
+      const cards = frontier(s).filter((d) => d.kind !== 'research').slice(0, 7);
+      if (!cards.length) {
+        if (facts.length) { return done(); }
+        return R('The frontier is empty. Write the spec.');
+      }
+      s.roundCount += 1;
+      for (const d of cards) {
+        charge(s, `Round ${s.roundCount}`, `briefing subagent (${d.id})`, P.brief);
+        const auto = d.door === 'two-way' && ['Confident', 'Likely'].includes(d.confidence);
+        d.status = auto ? 'tentative' : 'briefed';
+        d.choice = auto ? d.rec : null;
+        bd(s, auto ? `bd label add ${d.id} tentative   # agent decided: ${d.options[d.rec]}` : `bd update ${d.id} --assignee human`);
+      }
+      mainTurn(s, `Round ${s.roundCount}`, cards.length * K.CARD_OUT + 300, 1200, 'merges the briefs into one page');
+      s.round = { n: s.roundCount, cards: cards.map((d) => d.id), open: true };
+      s.stats.cards += cards.length;
+      human(s, `Round ${s.roundCount}`, H.page, 'open the round page');
+      bd(s, `bd gate create --human "round ${s.roundCount}"`);
+      const need = cards.filter((d) => d.status === 'briefed').length;
+      ch.push(`Round ${s.roundCount}: ${cards.length} cards (${need} need you, ${cards.length - need} pre-filled as tentative).`);
+      return done();
+    }
+
+    case 'ANSWER': {
+      const d = s.decisions[action.id];
+      if (!state.round || !state.round.open || !state.round.cards.includes(action.id)) return R(`${action.id} is not on an open round page.`);
+      if (d.kind === 'prototype' && !d.prototyped) return R(`${d.id} needs its prototype first: talk can't settle it, and you pick from the variants.`);
+      const wasTentative = d.status === 'tentative';
+      d.choice = action.choice; d.answered = true;
+      const corrected = action.choice !== d.rec;
+      human(s, `Round ${state.round.n}`, (wasTentative ? H.skimTentative : H.readCard) + (corrected ? H.correct : H.accept) + (d.kind === 'prototype' ? H.pickPrototype : 0),
+        `${d.id}: ${corrected ? 'correct' : 'accept'}`);
+      d.status = 'briefed'; d.ready = true;
+      ch.push(`${d.id}: you ${corrected ? 'corrected it to' : 'accepted'} "${d.options[action.choice]}".`);
+      return done();
+    }
+
+    case 'AGENT_PICK': {
+      const d = state.decisions[action.id];
+      return R(`The agent never picks a prototype's winner (${d ? d.id : action.id}). You pick from the variants.`);
+    }
+
+    case 'RUN_PROTOTYPE': {
+      const d = s.decisions[action.id];
+      if (!d || d.kind !== 'prototype') return R('Only prototype tickets get a prototype.');
+      if (d.prototyped) return R('The prototype already exists.');
+      if (!state.round || !state.round.cards.includes(d.id)) return R(`${d.id} is not on the round page yet.`);
+      charge(s, `Round ${state.round.n}`, `prototype subagent (${d.id})`, P.prototype);
+      d.prototyped = true;
+      bd(s, `bd comment ${d.id} "prototype: branch prototype/${d.id}-state-model, variants A/B/C"`);
+      ch.push(`${d.id}: built ${d.options.length} throwaway variants on a prototype branch. The card now links them.`);
+      return done();
+    }
+
+    case 'DISCUSS_INLINE': {
+      const d = s.decisions[action.id];
+      if (!state.round || !state.round.open || !state.round.cards.includes(action.id)) return R(`${action.id} is not on an open round page.`);
+      const before = s.main.ctx;
+      mainTurn(s, `Round ${state.round.n}`, 2800, 900, `${d.id}: talk it through in the main session (1/3)`);
+      mainTurn(s, `Round ${state.round.n}`, 600, 900, `${d.id}: talk it through (2/3)`);
+      mainTurn(s, `Round ${state.round.n}`, 600, 900, `${d.id}: talk it through (3/3)`);
+      human(s, `Round ${state.round.n}`, H.inline, `${d.id}: three-paragraph answers in the terminal`);
+      ch.push(`Main-session context grew by ${(s.main.ctx - before).toLocaleString()} tokens, and every later main turn this session re-reads them.`);
+      return done();
+    }
+
+    case 'DIVE': {
+      const d = s.decisions[action.id];
+      if (!state.round || !state.round.open || !state.round.cards.includes(action.id)) return R(`${action.id} is not on an open round page.`);
+      if (d.dived) return R('Already dived; the summary is on the card.');
+      const deps = (d.blockedBy || []).length;
+      charge(s, `Round ${state.round.n}`, `dive side session (${d.id})`, P.dive, `loads ${d.id} and ${deps} decision(s) it rests on, nothing else`, deps * 500);
+      const before = s.main.ctx;
+      mainTurn(s, `Round ${state.round.n}`, P.dive.finalOut, 100, `${d.id}: reads the dive summary`);
+      human(s, `Round ${state.round.n}`, H.dive + H.divePrompt, `${d.id}: dive conversation`);
+      d.dived = true;
+      bd(s, `bd comment ${d.id} "dive summary: ..."`);
+      ch.push(`Dive on ${d.id} ran in a side session; the main session grew by only ${(s.main.ctx - before).toLocaleString()} tokens (the summary).`);
+      return done();
+    }
+
+    case 'SUBMIT_ROUND': {
+      if (!state.round || !state.round.open) return R('No round is open.');
+      const missing = state.round.cards.map((id) => state.decisions[id]).filter((d) => d.status === 'briefed' && !d.ready);
+      if (missing.length) return R(missing.map((d) => `${d.id} still needs your answer (${d.door === 'one-way' ? 'load-bearing' : d.confidence})`));
+      const n = state.round.n;
+      bd(s, `bd gate close   # round ${n} submitted`);
+      // reconcile: moot first, then lock
+      for (const id of state.round.cards) {
+        const d = s.decisions[id];
+        if (d.mootIf) {
+          const t = s.decisions[d.mootIf.id];
+          if (t && t.choice === d.mootIf.choice && state.round.cards.includes(t.id)) {
+            d.status = 'moot'; ch.push(`${d.id} is moot: ${d.mootIf.why}`);
+            bd(s, `bd close ${d.id} --labels out-of-scope --reason "${d.mootIf.why}"`);
+            continue;
+          }
+        }
+        const tentativeUntouched = !d.ready;
+        const corrected = d.choice !== d.rec;
+        if (corrected) s.stats.corrected++; else s.stats.accepted++;
+        if (tentativeUntouched) human(s, `Round ${n}`, H.skimTentative, `${d.id}: skimmed, left as is`);
+        d.status = 'locked';
+        d.answer = d.options[d.choice];
+        bd(s, `bd close ${d.id} --reason "${d.answer}" --suggest-next`);
+        if (tentativeUntouched) bd(s, `bd label remove ${d.id} tentative`);
+        baseline(s, `Round ${n}`, P.wfTicket, H.wfQuestion * H.wfQuestionsPerTicket, `${d.id}: one wayfinder session`, K.MAP_BASE + K.MAP_PER_TICKET * s.order.length);
+        for (const disc of d.discovers || []) {
+          const fl = s.floors.find((f) => f.id === disc.floor);
+          if (fl) { fl.fog.push(disc.fog); ch.push(`Reconcile: ${d.id}'s answer surfaced new fog on "${fl.name}": ${disc.fog}`); }
+          bd(s, `bd update ${disc.floor} --notes "+ ${disc.fog}"   # discovered-from:${d.id}`);
+        }
+      }
+      mainTurn(s, `Round ${n}`, 800, 1500, 'reconcile: conflicts, moot tickets, next frontier');
+      s.round.open = false;
+      const locked = state.round.cards.filter((id) => s.decisions[id].status === 'locked').length;
+      ch.push(`Round ${n} closed: ${locked} decisions locked (tentatives you left alone are accepted).`);
+      if (!frontier(s).length && !Object.values(s.decisions).some((d) => d.floor === floorOf(s).id && isUndecided(d))) {
+        ch.push('Frontier is empty: the floor is ready for its spec.');
+      }
+      return done();
+    }
+
+    case 'WRITE_SPEC': {
+      const f = floorOf(s);
+      if (!f) return R('Nothing charted yet.');
+      if (state.round && state.round.open) return R('A round is still open.');
+      const open = Object.values(state.decisions).filter((d) => d.floor === f.id && isUndecided(d));
+      if (open.length) return R(open.map((d) => `${d.id} is still ${d.status}`));
+      if (state.spec[f.id]) return R('The spec is already written.');
+      const nDec = Object.values(s.decisions).filter((d) => d.floor === f.id && resolved(d)).length;
+      mainTurn(s, `Spec ${f.id}`, 500, 3000, 'collapses the floor\'s decisions into a short spec');
+      baseline(s, `Spec ${f.id}`, P.wfSpec, H.wfSpec, 'to-spec session', 400 * nDec);
+      s.spec[f.id] = true; f.status = 'specced';
+      bd(s, `bd update ${f.id} --description "<spec: problem, user stories, decisions, test seams>"`);
+      ch.push(`Spec written into the floor epic from ${nDec} resolved decisions.`);
+      return done();
+    }
+
+    case 'SLICE_TICKETS': {
+      const f = floorOf(s);
+      if (!f || !state.spec[f.id]) return R('Write the spec first.');
+      const defs = E.tickets.filter((t) => t.floor === f.id);
+      if (defs.every((t) => state.tickets[t.id])) return R('Tickets are already sliced.');
+      mainTurn(s, `Tickets ${f.id}`, 500, 4000, 'slices the spec into vertical build tickets + readiness check');
+      baseline(s, `Tickets ${f.id}`, P.wfTickets, H.wfTickets, 'to-tickets session', 3000);
+      human(s, `Tickets ${f.id}`, H.ticketReview, 'review the breakdown on one page');
+      for (const t of defs) {
+        s.tickets[t.id] = { ...clone(t), status: 'draft' }; s.ticketOrder.push(t.id);
+        s.tickets[t.id].check = readiness(s, s.tickets[t.id]);
+      }
+      const fails = defs.filter((t) => !s.tickets[t.id].check.ok).length;
+      ch.push(`${defs.length} build tickets drafted; ${defs.length - fails} pass the ready-for-agent check.`);
+      return done();
+    }
+
+    case 'PUBLISH': {
+      const f = floorOf(s);
+      const mine = f ? state.ticketOrder.filter((id) => state.tickets[id].floor === f.id) : [];
+      if (!mine.length) return R('No build tickets to publish. Write the spec and slice it first.');
+      const bad = mine.map((id) => s.tickets[id]).map((t) => ({ t, c: readiness(s, t) })).filter((x) => !x.c.ok);
+      if (bad.length) return R(bad.flatMap((x) => x.c.reasons.map((r) => `${x.t.id}: ${r}`)));
+      const pending = mine.filter((id) => s.tickets[id].status === 'draft');
+      if (!pending.length) return R('Already published.');
+      mainTurn(s, `Publish ${f.id}`, 200, 300, 'creates the tickets in beads');
+      for (const id of pending) {
+        const t = s.tickets[id]; t.status = 'ready-for-agent';
+        bd(s, `bd create "${t.title}" --type feature --parent ${f.id} --labels ready-for-agent   # ${t.id}`);
+        for (const r of t.restsOn) bd(s, `bd dep ${r} --blocks ${t.id}`);
+        for (const b of t.blockers) bd(s, `bd dep ${b} --blocks ${t.id}`);
+      }
+      f.status = 'published';
+      if (E.size === 'medium') { s.phase = 'done'; ch.push('Medium effort done: agents pull `bd ready --label ready-for-agent`.'); }
+      ch.push(`${pending.length} tickets are ready for agents.`);
+      return done();
+    }
+
+    case 'BUILD': {
+      const f = floorOf(s);
+      if (!f || f.status !== 'published') return R('Nothing published to build.');
+      for (const id of s.ticketOrder) { const t = s.tickets[id]; if (t.floor === f.id && t.status === 'ready-for-agent') { t.status = 'built'; bd(s, `bd close ${t.id}   # built by an agent outside surveyor`); } }
+      f.status = 'built';
+      ch.push('Agents built the floor (outside surveyor; build tokens are not counted here).');
+      return done();
+    }
+
+    case 'INTAKE': {
+      const f = floorOf(s);
+      if (!f || f.status !== 'built') return R('Intake runs after the floor is built.');
+      charge(s, `Intake ${f.id}`, 'intake subagent', P.intake);
+      mainTurn(s, `Intake ${f.id}`, 800, 1000, 'writes back what the build taught');
+      human(s, `Intake ${f.id}`, H.intakeReview, 'read the intake note');
+      const plan = E.intake && E.intake[f.id];
+      if (plan) {
+        s.findings.push({ floor: f.id, text: plan.finding, supersede: plan.supersede, resolved: false });
+        s.glossary.push(...plan.glossary);
+        ch.push(`Intake finding: ${plan.finding}`);
+        ch.push(`It proposes superseding ${plan.supersede.id}. Locked decisions change only by an explicit supersede.`);
+      } else ch.push('Intake found nothing that changes the plan.');
+      f.status = 'intaken';
+      bd(s, `bd update ${f.id} --notes "intake: ..."`);
+      return done();
+    }
+
+    case 'SUPERSEDE': {
+      const d = s.decisions[action.id];
+      if (!d || d.status !== 'locked') return R(`Only a locked decision can be superseded (${action.id} is ${d ? d.status : 'missing'}).`);
+      const finding = s.findings.find((x) => x.supersede && x.supersede.id === d.id && !x.resolved);
+      const nid = finding ? finding.supersede.newId : `${d.id}b`;
+      const opt = finding ? finding.supersede.option : d.options[(d.choice + 1) % d.options.length];
+      s.decisions[nid] = { ...clone(d), id: nid, q: finding ? finding.supersede.q : d.q, options: [opt], rec: 0, choice: 0,
+        answer: opt, status: 'locked', supersedes: d.id, mootIf: null, discovers: [] };
+      s.order.push(nid);
+      d.status = 'superseded'; d.supersededBy = nid;
+      if (finding) finding.resolved = true;
+      s.stats.superseded++;
+      const affected = [];
+      for (const t of Object.values(s.tickets)) if (t.restsOn.includes(d.id)) {
+        t.status = 'rework'; t.check = readiness(s, t); affected.push(t.id); s.stats.reworked++;
+      }
+      const decDeps = Object.values(s.decisions).filter((x) => (x.blockedBy || []).includes(d.id)).map((x) => x.id);
+      mainTurn(s, `Supersede ${d.id}`, 600, 700, 'lists everything built on the old decision');
+      human(s, `Supersede ${d.id}`, H.supersede, 'approve the supersede');
+      bd(s, `bd supersede ${d.id} --with ${nid}`);
+      ch.push(`${d.id} superseded by ${nid}: "${opt}".`);
+      ch.push(`Flagged for revision: ${[...affected, ...decDeps].join(', ') || 'nothing'}.`);
+      return done();
+    }
+
+    case 'REVISE': {
+      const t = s.tickets[action.id];
+      if (!t || t.status !== 'rework') return R(`${action.id} is not flagged for rework.`);
+      t.restsOn = t.restsOn.map((r) => (s.decisions[r] && s.decisions[r].supersededBy) || r);
+      t.check = readiness(s, t);
+      if (!t.check.ok) return R(t.check.reasons);
+      mainTurn(s, 'Revise', 400, 900, `rewrites ${t.id} on the new decision`);
+      t.status = 'ready-for-agent';
+      bd(s, `bd update ${t.id} --status open   # reopened: rests on ${t.restsOn.join(', ')}`);
+      ch.push(`${t.id} rewritten to rest on ${t.restsOn.join(', ')} and back in the build queue.`);
+      return done();
+    }
+
+    default: return R(`Unknown action ${action.type}`);
+  }
+}
+
+function describe(s, a) {
+  const L = {
+    RESET: 'Reset', SIZE: `Size: ${a.effort}`, IMPLEMENT: 'Implement directly', CHART: 'Chart the next floor',
+    BRIEF_ROUND: 'Brief the frontier (new round)', ANSWER: `Answer ${a.id}`, AGENT_PICK: `Agent picks ${a.id}'s winner`,
+    RUN_PROTOTYPE: `Prototype ${a.id}`, DISCUSS_INLINE: `Talk ${a.id} through in the main session`, DIVE: `Dive on ${a.id}`,
+    SUBMIT_ROUND: 'Submit round', WRITE_SPEC: 'Write the floor spec', SLICE_TICKETS: 'Slice build tickets', PUBLISH: 'Publish tickets',
+    BUILD: 'Agents build the floor', INTAKE: 'Intake', SUPERSEDE: `Supersede ${a.id}`, REVISE: `Revise ${a.id}`, SET_MODEL: `Model for ${a.role}`,
+  };
+  return L[a.type] || a.type;
+}
+
+// ---------------------------------------------------------------- derived numbers
+function totals(s) {
+  const sum = (arr) => arr.reduce((a, e) => {
+    a.input += e.input || 0; a.cacheWrite += e.cacheWrite; a.cacheRead += e.cacheRead; a.output += e.output; a.cost += price(e); return a;
+  }, { input: 0, cacheWrite: 0, cacheRead: 0, output: 0, cost: 0 });
+  const sv = sum(s.ledger), wf = sum(s.baseline);
+  const byModel = {};
+  for (const e of s.ledger) { byModel[e.model] = (byModel[e.model] || 0) + price(e); }
+  const byStep = {};
+  for (const e of s.ledger) { const k = e.step.replace(/ .*/, '') ; byStep[k] = (byStep[k] || 0) + price(e); }
+  const hm = s.human.reduce((a, h) => a + h.minutes, 0);
+  const wm = s.baseline.reduce((a, h) => a + h.minutes, 0);
+  const locked = Object.values(s.decisions).filter((d) => d.status === 'locked').length;
+  const facts = Object.values(s.decisions).filter((d) => d.status === 'fact').length;
+  return { sv, wf, byModel, byStep, humanMin: hm, wfMin: wm, locked, facts,
+    perDecision: locked ? hm / locked : 0, wfPerDecision: (locked + facts) ? wm / (locked + facts) : 0 };
+}
+
+return { init, dispatch, frontier, readiness, totals, price, agentRun, PRICES, K, P, H, EFFORTS, MODELS, CACHE_WRITE };
+})();
+if (typeof module !== 'undefined') module.exports = Surveyor;
+</script>
+
+<!-- =================================================================== the throwaway page -->
+<script>
+const $ = (id) => document.getElementById(id);
+const fmt = (n) => Math.round(n).toLocaleString();
+const usd = (n) => n < 0.01 && n > 0 ? '<$0.01' : '$' + n.toFixed(n < 10 ? 3 : 2);
+const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+let S = Surveyor.init();
+let walk = { tab: 0, step: 0 };
+
+const WALKS = [
+  { name: 'Large: floor 0 to floor 1',
+    text: 'Online payments for Tallybook. Watch: research answers a fact without asking you; two-way doors arrive pre-filled; a hosted-checkout answer makes a card-styling ticket moot; the payment model needs a prototype and you pick the winner; the build proves a locked decision wrong, intake proposes a supersede, and the ticket built on it is flagged for rework before floor 1 is charted in a fresh session.',
+    steps: [
+      ['Size the effort', { type: 'SIZE', effort: 'large' }],
+      ['Chart floor 0', { type: 'CHART' }],
+      ['Brief round 1', { type: 'BRIEF_ROUND' }],
+      ['Accept d2 (hosted checkout)', { type: 'ANSWER', id: 'd2', choice: 0 }],
+      ['Accept d3 (whole cents)', { type: 'ANSWER', id: 'd3', choice: 0 }],
+      ['Correct d6 → secrets manager', { type: 'ANSWER', id: 'd6', choice: 1 }],
+      ['Submit round 1', { type: 'SUBMIT_ROUND' }],
+      ['Brief round 2', { type: 'BRIEF_ROUND' }],
+      ['Prototype d5', { type: 'RUN_PROTOTYPE', id: 'd5' }],
+      ['Pick variant B for d5', { type: 'ANSWER', id: 'd5', choice: 1 }],
+      ['Submit round 2', { type: 'SUBMIT_ROUND' }],
+      ['Write the spec', { type: 'WRITE_SPEC' }],
+      ['Slice build tickets', { type: 'SLICE_TICKETS' }],
+      ['Publish', { type: 'PUBLISH' }],
+      ['Agents build floor 0', { type: 'BUILD' }],
+      ['Intake', { type: 'INTAKE' }],
+      ['Supersede d4', { type: 'SUPERSEDE', id: 'd4' }],
+      ['Revise T3', { type: 'REVISE', id: 'T3' }],
+      ['Chart floor 1 (new session)', { type: 'CHART' }],
+      ['Brief round 3', { type: 'BRIEF_ROUND' }],
+      ['Accept e1 (signed link)', { type: 'ANSWER', id: 'e1', choice: 0 }],
+      ['Correct e3 → keep "Unpaid"', { type: 'ANSWER', id: 'e3', choice: 1 }],
+      ['Submit round 3', { type: 'SUBMIT_ROUND' }],
+      ['Write the spec', { type: 'WRITE_SPEC' }],
+      ['Slice build tickets', { type: 'SLICE_TICKETS' }],
+      ['Publish', { type: 'PUBLISH' }],
+    ] },
+  { name: 'Small: just build it',
+    text: 'A rounding bug. Sizing says small, so surveyor builds it: no map, no cards, no tickets. Watch how little planning it costs.',
+    steps: [['Size the effort', { type: 'SIZE', effort: 'small' }], ['Implement', { type: 'IMPLEMENT' }]] },
+  { name: 'Medium: one round',
+    text: 'CSV export. One floor, one round of cards: research settles a fact, one card is pre-filled, one is Unclear, so it is yours. Then the build ticket.',
+    steps: [
+      ['Size the effort', { type: 'SIZE', effort: 'medium' }], ['Chart', { type: 'CHART' }], ['Brief the round', { type: 'BRIEF_ROUND' }],
+      ['Accept m3 (leave voided out)', { type: 'ANSWER', id: 'm3', choice: 0 }], ['Submit', { type: 'SUBMIT_ROUND' }],
+      ['Write the spec', { type: 'WRITE_SPEC' }], ['Slice', { type: 'SLICE_TICKETS' }], ['Publish', { type: 'PUBLISH' }]] },
+  { name: 'Should be refused',
+    text: 'Each red step tries something the rules forbid. Watch the banner: every refusal should name its reason, and the state should not change.',
+    steps: [
+      ['Size the effort', { type: 'SIZE', effort: 'large' }], ['Chart floor 0', { type: 'CHART' }], ['Brief round 1', { type: 'BRIEF_ROUND' }],
+      ['✗ Submit with load-bearing cards unanswered', { type: 'SUBMIT_ROUND' }],
+      ['✗ Write the spec while decisions are open', { type: 'WRITE_SPEC' }],
+      ['Accept d2', { type: 'ANSWER', id: 'd2', choice: 0 }], ['Accept d3', { type: 'ANSWER', id: 'd3', choice: 0 }], ['Submit', { type: 'SUBMIT_ROUND' }],
+      ['Brief round 2', { type: 'BRIEF_ROUND' }],
+      ['✗ Answer d5 before its prototype exists', { type: 'ANSWER', id: 'd5', choice: 1 }],
+      ['✗ Let the agent pick d5\'s winner', { type: 'AGENT_PICK', id: 'd5' }],
+      ['Prototype d5', { type: 'RUN_PROTOTYPE', id: 'd5' }], ['Pick B', { type: 'ANSWER', id: 'd5', choice: 1 }], ['Submit', { type: 'SUBMIT_ROUND' }],
+      ['✗ Publish before slicing tickets', { type: 'PUBLISH' }],
+      ['✗ Chart floor 1 before floor 0 is built and intaken', { type: 'CHART' }],
+      ['✗ Supersede a decision that is still fog', { type: 'SUPERSEDE', id: 'e1' }],
+    ] },
+  { name: 'Dive vs inline',
+    text: 'Same round, two ways to dig into a card. Talking d2 through in the main session adds ~7k tokens that every later main turn re-reads; diving on d3 costs a side session but adds only its summary. Watch the main-context gauge and the cost of the later "Submit".',
+    steps: [
+      ['Size the effort', { type: 'SIZE', effort: 'large' }], ['Chart floor 0', { type: 'CHART' }], ['Brief round 1', { type: 'BRIEF_ROUND' }],
+      ['Talk d2 through inline', { type: 'DISCUSS_INLINE', id: 'd2' }], ['Dive on d3', { type: 'DIVE', id: 'd3' }],
+      ['Accept d2', { type: 'ANSWER', id: 'd2', choice: 0 }], ['Accept d3', { type: 'ANSWER', id: 'd3', choice: 0 }], ['Submit', { type: 'SUBMIT_ROUND' }]] },
+];
+
+function act(a) { S = Surveyor.dispatch(S, a); render(); }
+
+function startWalk(i) { walk = { tab: i, step: 0 }; S = Surveyor.init(); render(); }
+function stepWalk(i) {
+  const w = WALKS[walk.tab];
+  if (i !== walk.step) return;
+  S = Surveyor.dispatch(S, w.steps[i][1]); walk.step++; render();
+}
+
+function render() {
+  renderKpis(); renderWalk(); renderFree(); renderModels(); renderLast(); renderRound(); renderMap(); renderTickets(); renderCost();
+  $('trace').textContent = S.trace.join('\n') || '# nothing yet';
+  $('trace').scrollTop = 1e9;
+}
+
+function renderKpis() {
+  const t = Surveyor.totals(S);
+  const tok = t.sv.input + t.sv.cacheWrite + t.sv.cacheRead + t.sv.output;
+  const wtok = t.wf.input + t.wf.cacheWrite + t.wf.cacheRead + t.wf.output;
+  $('kpis').innerHTML = `
+    <div class="kpi"><div class="l">surveyor planning cost</div><div class="v">${usd(t.sv.cost)}</div><div class="s">${fmt(tok)} tokens · ${fmt(t.sv.output)} out</div></div>
+    <div class="kpi"><div class="l">same decisions, wayfinder (est.)</div><div class="v">${S.baseline.length ? usd(t.wf.cost) : '—'}</div><div class="s">${S.baseline.length ? fmt(wtok) + ' tokens · ' + S.baseline.length + ' sessions' : 'no decisions yet'}</div></div>
+    <div class="kpi"><div class="l">your time</div><div class="v">${t.humanMin.toFixed(1)} min</div><div class="s">wayfinder est. ${t.wfMin.toFixed(1)} min</div></div>
+    <div class="kpi"><div class="l">minutes per locked decision</div><div class="v">${t.locked ? t.perDecision.toFixed(1) : '—'}</div><div class="s">${t.locked} locked · ${t.facts} facts · ${S.stats.accepted} accepted / ${S.stats.corrected} corrected</div></div>`;
+}
+
+function renderWalk() {
+  $('tabs').innerHTML = WALKS.map((w, i) => `<button class="${i === walk.tab ? 'on' : ''}" onclick="startWalk(${i})">${esc(w.name)}</button>`).join('');
+  const w = WALKS[walk.tab];
+  $('walk').innerHTML = `<p>${esc(w.text)}</p>
+    <ol class="steps">${w.steps.map((st, i) => `<li class="${i < walk.step ? 'done' : ''}"><button class="small ${i === walk.step ? 'primary' : ''}" ${i === walk.step ? '' : 'disabled'} onclick="stepWalk(${i})">${esc(st[0])}</button></li>`).join('')}</ol>
+    <div class="row"><button class="small" onclick="startWalk(${walk.tab})">Restart this walkthrough</button>${walk.step >= w.steps.length ? '<span class="muted">Walkthrough finished. Keep going in free play.</span>' : ''}</div>`;
+}
+
+function renderFree() {
+  const b = (label, a) => `<button class="small" onclick='act(${JSON.stringify(a)})'>${esc(label)}</button>`;
+  $('free').innerHTML = [
+    b('Size: small', { type: 'SIZE', effort: 'small' }), b('Size: medium', { type: 'SIZE', effort: 'medium' }), b('Size: large', { type: 'SIZE', effort: 'large' }),
+    b('Implement', { type: 'IMPLEMENT' }), b('Chart next floor', { type: 'CHART' }), b('Brief round', { type: 'BRIEF_ROUND' }),
+    b('Submit round', { type: 'SUBMIT_ROUND' }), b('Write spec', { type: 'WRITE_SPEC' }), b('Slice tickets', { type: 'SLICE_TICKETS' }),
+    b('Publish', { type: 'PUBLISH' }), b('Agents build', { type: 'BUILD' }), b('Intake', { type: 'INTAKE' }),
+    `<button class="small" onclick="S=Surveyor.init();walk.step=0;render()">Reset</button>`,
+  ].join('');
+}
+
+function renderModels() {
+  const roles = [['main', 'Main session and dives'], ['brief', 'Briefing, prototype and intake subagents'], ['research', 'Research and explore subagents']];
+  $('models').innerHTML = roles.map(([r, l]) => `<div class="row" style="margin:4px 0"><span style="flex:1">${l}</span>
+    <select onchange="act({type:'SET_MODEL',role:'${r}',model:this.value})">${Surveyor.MODELS.map((m) => `<option value="${m}" ${S.settings[r] === m ? 'selected' : ''}>${Surveyor.PRICES[m].label}</option>`).join('')}</select></div>`).join('')
+    + '<p class="muted" style="font-size:12px">The wayfinder estimate always uses the main-session model.</p>';
+}
+
+function renderLast() {
+  const l = S.last;
+  if (l.refused) { $('last').innerHTML = `<div class="banner bad"><strong>Refused: ${esc(l.label)}</strong><ul>${l.refused.map((r) => `<li>${esc(r)}</li>`).join('')}</ul></div>`; return; }
+  $('last').innerHTML = l.changes.length ? `<div class="changed"><strong>${esc(l.label)}</strong>: what changed<ul>${l.changes.map((c) => `<li>${esc(c)}</li>`).join('')}</ul></div>` : '';
+}
+
+function cardHtml(d, onPage) {
+  const chips = [`<span class="chip ${d.status}">${d.status}</span>`, `<span class="chip">${d.kind}</span>`];
+  if (d.door === 'one-way') chips.push('<span class="chip lb">load-bearing</span>');
+  if (d.confidence) chips.push(`<span class="chip">${d.confidence}</span>`);
+  const needs = d.status === 'briefed' && !d.ready;
+  let body = '';
+  if (d.kind === 'research') body = `<dl><dt>fact</dt><dd>${esc(d.fact)}</dd></dl>`;
+  else body = `<dl>
+    <dt>recommend</dt><dd>${esc(d.options[d.rec])}</dd>
+    <dt>evidence</dt><dd>${esc(d.evidence)}</dd>
+    <dt>if wrong</dt><dd>${esc(d.ifWrong)}</dd>
+    ${d.unblocks ? `<dt>unblocks</dt><dd>${d.unblocks.join(', ')}</dd>` : ''}
+    ${d.choice != null && d.status !== 'locked' ? `<dt>answer</dt><dd><strong>${esc(d.options[d.choice])}</strong>${d.ready ? '' : ' <span class="muted">(tentative: leave it to accept)</span>'}</dd>` : ''}
+    ${d.status === 'locked' ? `<dt>locked</dt><dd><strong>${esc(d.answer)}</strong></dd>` : ''}
+    ${d.prototyped ? '<dt>prototype</dt><dd>variants on branch prototype/' + d.id + '-state-model</dd>' : ''}
+    ${d.dived ? '<dt>dive</dt><dd>summary attached</dd>' : ''}
+  </dl>`;
+  let btns = '';
+  if (onPage && S.round && S.round.open) {
+    const opts = d.options.map((o, i) => `<button class="small ${i === d.rec ? 'primary' : ''}" onclick='act({type:"ANSWER",id:"${d.id}",choice:${i}})'>${i === d.rec ? 'Accept' : 'Correct →'} ${esc(o.split(' (')[0].slice(0, 38))}</button>`).join('');
+    const extra = [`<button class="small" onclick='act({type:"DIVE",id:"${d.id}"})'>Dive</button>`, `<button class="small" onclick='act({type:"DISCUSS_INLINE",id:"${d.id}"})'>Talk it through inline</button>`];
+    if (d.kind === 'prototype') extra.unshift(`<button class="small" onclick='act({type:"RUN_PROTOTYPE",id:"${d.id}"})'>Build prototype</button>`, `<button class="small" onclick='act({type:"AGENT_PICK",id:"${d.id}"})'>Let the agent pick</button>`);
+    btns = `<div class="btns">${opts}</div><div class="btns" style="margin-top:6px">${extra.join('')}</div>`;
+  }
+  return `<div class="card ${needs ? 'needs' : d.status === 'tentative' ? 'tent' : ''}"><div class="q">${d.id}. ${esc(d.q)}</div><div>${chips.join('')}</div>${body}${btns}</div>`;
+}
+
+function renderRound() {
+  const r = S.round;
+  if (S.effort === 'small') {
+    $('round').innerHTML = `<h2>${esc(S.title)}</h2><p>${esc(S.sizing)}</p><p>${S.phase === 'done' ? '<span class="chip built">implemented</span> The diff is the plan.' : 'Press <em>Implement</em>.'}</p>`; return;
+  }
+  if (!r) { $('round').innerHTML = `<h2>Round page</h2><p class="muted">${S.effort ? esc(S.title) + '. Chart the floor, then brief the frontier.' : 'Pick a walkthrough, or size an effort in free play.'}</p>`; return; }
+  const cards = r.cards.map((id) => S.decisions[id]);
+  const need = cards.filter((d) => d.status === 'briefed' && !d.ready);
+  cards.sort((a, b) => (b.status === 'briefed') - (a.status === 'briefed'));
+  $('round').innerHTML = `<h2>Round ${r.n} page ${r.open ? '<span class="chip open">waiting for you</span>' : '<span class="chip locked">submitted</span>'}</h2>
+    <p class="muted" style="margin-top:0">${r.open ? `${need.length} card(s) need you (load-bearing or Unclear). Tentative cards are pre-filled; leaving them alone accepts them.` : 'This round is closed.'}</p>
+    ${cards.map((d) => cardHtml(d, true)).join('')}
+    ${r.open ? `<button class="primary" onclick="act({type:'SUBMIT_ROUND'})">Submit round</button>` : ''}`;
+}
+
+function renderMap() {
+  if (!S.floors.length) { $('map').innerHTML = '<h2>Map</h2><p class="muted">No map yet.</p>'; return; }
+  const fl = S.floors.map((f, i) => {
+    const decs = S.order.map((id) => S.decisions[id]).filter((d) => d.floor === f.id);
+    return `<div class="floor ${i === S.cur ? 'cur' : ''}"><div class="row"><strong>${i}. ${esc(f.name)}</strong><span class="chip ${f.status}">${f.status}</span></div>
+      ${decs.map((d) => `<div style="font-size:12.5px;margin:3px 0"><span class="chip ${d.status}">${d.status}</span>${d.id} ${esc(d.q.slice(0, 70))}${d.q.length > 70 ? '…' : ''}
+        ${d.status === 'locked' && S.findings.some((x) => !x.resolved && x.supersede.id === d.id) ? ` <button class="small" onclick='act({type:"SUPERSEDE",id:"${d.id}"})'>Supersede</button>` : ''}</div>`).join('')}
+      ${f.fog.length ? `<div class="fog">Not yet specified: ${f.fog.map(esc).join('; ')}</div>` : ''}</div>`;
+  }).join('');
+  const finds = S.findings.map((x) => `<div class="card ${x.resolved ? 'done' : 'needs'}"><strong>Intake finding</strong> <span class="chip ${x.resolved ? 'locked' : 'open'}">${x.resolved ? 'superseded' : 'proposes supersede ' + x.supersede.id}</span><p>${esc(x.text)}</p></div>`).join('');
+  const gl = S.glossary.length ? `<h3>Glossary</h3>${S.glossary.map((g) => `<p style="font-size:12.5px">${esc(g)}</p>`).join('')}` : '';
+  $('map').innerHTML = `<h2>Map: ${esc(S.title)}</h2><div class="floors">${fl}</div>${finds}${gl}`;
+}
+
+function renderTickets() {
+  if (!S.ticketOrder.length) { $('tickets').innerHTML = '<h2>Build tickets</h2><p class="muted">None yet. They come from the floor spec.</p>'; return; }
+  $('tickets').innerHTML = '<h2>Build tickets</h2>' + S.ticketOrder.map((id) => {
+    const t = S.tickets[id]; const c = Surveyor.readiness(S, t);
+    return `<div class="card ${t.status === 'rework' ? 'needs' : ''}"><div class="q">${t.id}. ${esc(t.title)}</div>
+      <div><span class="chip ${t.status}">${t.status}</span>${c.ok ? '<span class="chip locked">ready check ✓</span>' : '<span class="chip superseded" style="text-decoration:none">ready check ✗</span>'}</div>
+      <dl><dt>acceptance</dt><dd>${esc(t.ac)}</dd><dt>rests on</dt><dd>${t.restsOn.map((r) => `${r} <span class="chip ${S.decisions[r] ? S.decisions[r].status : ''}">${S.decisions[r] ? S.decisions[r].status : '?'}</span>`).join(' ')}</dd>
+      <dt>blockers</dt><dd>${t.blockers.join(', ') || 'none'}</dd>${c.ok ? '' : `<dt>fails</dt><dd>${c.reasons.map(esc).join('; ')}</dd>`}</dl>
+      ${t.status === 'rework' ? `<button class="small" onclick='act({type:"REVISE",id:"${t.id}"})'>Revise on the new decision</button>` : ''}</div>`;
+  }).join('');
+}
+
+function renderCost() {
+  const t = Surveyor.totals(S);
+  const ctxMax = 200000;
+  const models = Object.entries(t.byModel).map(([m, c]) => `<tr><td>${Surveyor.PRICES[m].label}</td><td class="n">${usd(c)}</td></tr>`).join('');
+  const steps = Object.entries(t.byStep).map(([k, c]) => `<tr><td>${esc(k)}</td><td class="n">${usd(c)}</td></tr>`).join('');
+  const rows = S.ledger.map((e) => `<tr><td>${esc(e.step)}</td><td>${esc(e.who)}<div class="muted">${esc(e.note || '')}</div></td><td>${Surveyor.PRICES[e.model].label}</td>
+    <td class="n">${fmt(e.cacheRead)}</td><td class="n">${fmt(e.cacheWrite)}</td><td class="n">${fmt(e.output)}</td><td class="n">${usd(Surveyor.price(e))}</td></tr>`).join('');
+  const wrows = S.baseline.map((e) => `<tr><td>${esc(e.step)}</td><td>${esc(e.note)}</td><td class="n">${fmt(e.cacheRead)}</td><td class="n">${fmt(e.cacheWrite)}</td><td class="n">${fmt(e.output)}</td><td class="n">${usd(Surveyor.price(e))}</td><td class="n">${e.minutes.toFixed(1)}</td></tr>`).join('');
+  const hrows = S.human.map((h) => `<tr><td>${esc(h.step)}</td><td>${esc(h.note)}</td><td class="n">${h.minutes.toFixed(2)}</td></tr>`).join('');
+  $('cost').innerHTML = `<h2>Token cost</h2>
+    <div class="row"><span>Main session ${S.main.session || '—'} context</span><span class="muted">${fmt(S.main.ctx)} tokens (peak ${fmt(S.main.peak)})</span></div>
+    <div class="gauge"><div style="width:${Math.min(100, S.main.ctx / ctxMax * 100)}%"></div></div>
+    <p class="muted" style="font-size:12px;margin-top:0">Gauge is against 200k, where long sessions start to degrade (the context window itself is 1M).</p>
+    <div class="two">
+      <div><h3>By model</h3><table>${models || '<tr><td class="muted">nothing yet</td></tr>'}</table></div>
+      <div><h3>By step</h3><table>${steps || '<tr><td class="muted">nothing yet</td></tr>'}</table></div>
+    </div>
+    <h3>surveyor ledger: every model run</h3>
+    <div class="scroll ledger"><table><thead><tr><th>step</th><th>who</th><th>model</th><th class="n">cache read</th><th class="n">cache write</th><th class="n">output</th><th class="n">cost</th></tr></thead><tbody>${rows}</tbody></table></div>
+    <details style="margin-top:10px"><summary>wayfinder estimate for the same decisions (${S.baseline.length} sessions)</summary>
+      <div class="scroll"><table><thead><tr><th>step</th><th>session</th><th class="n">cache read</th><th class="n">cache write</th><th class="n">output</th><th class="n">cost</th><th class="n">min</th></tr></thead><tbody>${wrows}</tbody></table></div></details>
+    <details style="margin-top:6px"><summary>your minutes, line by line</summary><div class="scroll"><table><tbody>${hrows}</tbody></table></div></details>`;
+}
+
+function renderAssumptions() {
+  const p = Surveyor.PRICES, K = Surveyor.K, P = Surveyor.P, H = Surveyor.H;
+  $('assumptions').innerHTML = `
+    <p>Prices are Anthropic API list prices per million tokens (claude-api skill, cached 2026-11-03). Cache writes cost ${Surveyor.CACHE_WRITE}× input (5-minute TTL). Haiku 5.5's cache-read price is assumed at 0.1× input. Output figures include thinking. On a Claude subscription these dollars are API-equivalent, not a bill.</p>
+    <div class="scroll"><table><thead><tr><th>model</th><th class="n">input</th><th class="n">cache write</th><th class="n">cache read</th><th class="n">output</th></tr></thead>
+    ${Object.values(p).map((m) => `<tr><td>${m.label}</td><td class="n">$${m.in}</td><td class="n">$${(m.in * Surveyor.CACHE_WRITE).toFixed(3)}</td><td class="n">$${m.read}</td><td class="n">$${m.out}</td></tr>`).join('')}</table></div>
+    <h3>How a run is costed</h3>
+    <p>Every agent run starts with a fresh context; each call re-reads everything before it (charged as cache reads) and adds that call's tool results and output (charged as cache writes, plus output). The main session keeps one growing context per floor; anything said inline stays in it. Claude Code's ${fmt(K.SYS)}-token system prompt is always already cached.</p>
+    <div class="scroll"><table><thead><tr><th>run</th><th class="n">start</th><th class="n">calls</th><th class="n">tool tokens/call</th><th class="n">out/call</th><th class="n">final out</th></tr></thead>
+    ${Object.entries(P).map(([k, v]) => `<tr><td>${k}${v.why ? `<div class="muted">${esc(v.why)}</div>` : ''}</td><td class="n">${fmt(v.start)}</td><td class="n">${v.turns}</td><td class="n">${fmt(v.toolIn)}</td><td class="n">${fmt(v.out)}</td><td class="n">${fmt(v.finalOut)}</td></tr>`).join('')}</table></div>
+    <h3>Human minutes</h3>
+    <p class="muted">${Object.entries(H).map(([k, v]) => `${k} ${v}`).join(' · ')}</p>
+    <p class="muted">wayfinder baseline: one fresh session per decision ticket (${H.wfQuestionsPerTicket} questions × ${H.wfQuestion} min, or ${H.wfFact} min for a fact), plus a <code>to-spec</code> and a <code>to-tickets</code> session per floor. All of these are estimates to be calibrated against real <code>claude -p --output-format json</code> runs.</p>`;
+}
+
+renderAssumptions();
+render();
+</script>
+</body>
+</html>
