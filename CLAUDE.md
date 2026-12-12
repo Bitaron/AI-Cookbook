@@ -1,0 +1,10 @@
+# Project Instructions for AI Agents
+
+This file provides instructions and context for AI coding agents working on this project.
+
+## Repository layout
+
+- One top-level folder per project (`learn/`, `hostwright/`, `surveyor/`). Each project has its own `README.md`, `CLAUDE.md` (project notes, build and test commands), `.claude-plugin/plugin.json`, `skills/`, and `install.sh`.
+- Build and test commands live in each project's own `CLAUDE.md`.
+- Add every new project to the table in the root `README.md`.
+- `surveyor/` tracks its work in its own beads database (`surveyor/.beads`, prefix `sv`). Run `bd` from inside `surveyor/`; its agent instructions are in `surveyor/AGENTS.md`.

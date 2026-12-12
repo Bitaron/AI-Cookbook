@@ -1,0 +1,1385 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>surveyor decision inbox</title>
+<meta name="claude:search" content="An interactive prototype of surveyor, a planning workflow that turns a software effort into agent-ready build tickets, shown as a calm decision inbox with one card at a time. You accept or correct assumption cards with buttons or keyboard shortcuts, follow guided tours with a single Next button, and open drawers for the map, build tickets, beads trace and a token and dollar cost ledger compared with wayfinder. It has a warm paper look with a large serif question on one centred card.">
+<!-- PROTOTYPE, throwaway. Same model as sample-run.prototype.html; this page is a calmer view of it: one card at a time. -->
+<style>
+:root{
+  --bg:#f3f1ec; --surface:#fffdf9; --ink:#1c1b19; --muted:#6d6a63; --faint:#9a968d; --line:#e3dfd6;
+  --accent:#2f56c8; --accent-soft:#e7ecfa; --on-accent:#ffffff;
+  --ok:#1e7a4c; --ok-soft:#e2f2e8; --warn:#93560a; --warn-soft:#f8eedb; --bad:#b42318; --bad-soft:#fbe6e3;
+  --chip:#ece9e2; --shadow:0 1px 2px rgba(40,30,10,.05),0 12px 32px -12px rgba(40,30,10,.18);
+  --scrim:rgba(28,27,25,.28); --guide:#1c1b19; --on-guide:#f3f1ec;
+  color-scheme:light;
+}
+@media (prefers-color-scheme: dark){ :root:not([data-theme="light"]){
+  --bg:#121211; --surface:#1c1b19; --ink:#ece9e2; --muted:#a39f96; --faint:#77736b; --line:#33312d;
+  --accent:#8eaaff; --accent-soft:#1f2740; --on-accent:#0f1424;
+  --ok:#6fcf97; --ok-soft:#17301f; --warn:#f0b65a; --warn-soft:#382a12; --bad:#ff8a7a; --bad-soft:#3d1a16;
+  --chip:#2a2825; --shadow:0 1px 2px rgba(0,0,0,.3),0 16px 40px -16px rgba(0,0,0,.6);
+  --scrim:rgba(0,0,0,.5); --guide:#ece9e2; --on-guide:#121211;
+  color-scheme:dark;
+}}
+:root[data-theme="dark"]{
+  --bg:#121211; --surface:#1c1b19; --ink:#ece9e2; --muted:#a39f96; --faint:#77736b; --line:#33312d;
+  --accent:#8eaaff; --accent-soft:#1f2740; --on-accent:#0f1424;
+  --ok:#6fcf97; --ok-soft:#17301f; --warn:#f0b65a; --warn-soft:#382a12; --bad:#ff8a7a; --bad-soft:#3d1a16;
+  --chip:#2a2825; --shadow:0 1px 2px rgba(0,0,0,.3),0 16px 40px -16px rgba(0,0,0,.6);
+  --scrim:rgba(0,0,0,.5); --guide:#ece9e2; --on-guide:#121211;
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+html{overflow-x:hidden}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.55 system-ui,-apple-system,"Segoe UI",sans-serif;overflow-x:hidden;-webkit-text-size-adjust:100%}
+button,select{font:inherit;color:inherit}
+code,kbd,.mono{font-family:ui-monospace,Menlo,Consolas,monospace}
+.serif{font-family:ui-serif,"Iowan Old Style","Charter","Georgia",serif}
+.muted{color:var(--muted)}
+.small{font-size:13px}
+
+/* top bar */
+.top{position:sticky;top:0;z-index:20;display:flex;align-items:center;gap:6px;padding:10px 16px;background:var(--bg)}
+.brand{margin-right:auto;display:flex;align-items:baseline;gap:10px;min-width:0}
+.brand b{font-weight:650;letter-spacing:.01em}
+.brand span{color:var(--muted);font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+@media (max-width:620px){.brand span{display:none}}
+.tbtn{background:none;border:1px solid transparent;border-radius:10px;padding:6px 10px;cursor:pointer;color:var(--muted)}
+.tbtn:hover,.tbtn.on{color:var(--ink);border-color:var(--line)}
+.meter{position:relative;display:flex;flex-direction:column;align-items:flex-end;line-height:1.15;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:5px 11px;cursor:pointer;font-variant-numeric:tabular-nums}
+.meter:hover{border-color:var(--accent)}
+.meter .m1{font-weight:650;font-size:15px}
+.meter .m2{font-size:11.5px;color:var(--muted)}
+.delta{position:absolute;right:6px;top:calc(100% + 4px);white-space:nowrap;font-size:12px;font-weight:600;color:var(--accent);background:var(--accent-soft);border-radius:99px;padding:1px 8px;pointer-events:none;animation:flow 1.5s cubic-bezier(.2,.7,.2,1) forwards}
+@keyframes flow{0%{opacity:0;transform:translateY(16px)}18%{opacity:1;transform:translateY(0)}70%{opacity:1;transform:translateY(-6px)}100%{opacity:0;transform:translateY(-18px)}}
+
+/* stage */
+main{max-width:680px;margin:0 auto;padding:6px 16px 180px}
+.rail{margin:6px 0 14px}
+.rail-label{font-size:12.5px;color:var(--muted);margin-bottom:8px}
+.rail-label b{color:var(--ink);font-weight:600}
+.dots{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.dot{width:30px;height:8px;border-radius:99px;border:0;padding:0;cursor:pointer;background:var(--line)}
+.dot.need{background:transparent;box-shadow:inset 0 0 0 1.5px var(--accent)}
+.dot.tent{background:transparent;box-shadow:inset 0 0 0 1.5px var(--warn)}
+.dot.done{background:var(--ok)}
+.dot.cur{outline:2px solid var(--ink);outline-offset:2px}
+.dot.submit{width:auto;height:auto;font-size:11.5px;padding:1px 9px;background:var(--chip);color:var(--muted)}
+.dot.submit.cur{color:var(--ink)}
+
+.card{background:var(--surface);border:1px solid var(--line);border-radius:20px;padding:28px 30px 22px;box-shadow:var(--shadow);touch-action:pan-y}
+@media (max-width:520px){.card{padding:20px 18px 18px;border-radius:16px}}
+.enter-r{animation:inr .28s ease-out}
+.enter-l{animation:inl .28s ease-out}
+@keyframes inr{from{opacity:0;transform:translateX(28px)}to{opacity:1;transform:none}}
+@keyframes inl{from{opacity:0;transform:translateX(-28px)}to{opacity:1;transform:none}}
+.meta{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:12.5px;color:var(--muted);align-items:center}
+.cid{font-family:ui-monospace,Menlo,Consolas,monospace;color:var(--ink);font-weight:600}
+.mark{display:inline-flex;align-items:center;gap:5px;white-space:nowrap}
+.mark.one{color:var(--bad)}
+.pips{letter-spacing:1px;font-size:9px}
+.kicker{font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+.ribbon{margin:14px 0 0;padding:8px 12px;border-radius:10px;font-size:13.5px}
+.ribbon.need{background:var(--accent-soft);color:var(--accent)}
+.ribbon.tent{background:var(--warn-soft);color:var(--warn)}
+.ribbon.done{background:var(--ok-soft);color:var(--ok)}
+.q{font-family:ui-serif,"Iowan Old Style","Charter","Georgia",serif;font-size:clamp(22px,4.8vw,30px);line-height:1.25;font-weight:500;margin:16px 0 18px;letter-spacing:-.005em;overflow-wrap:anywhere}
+.lead{color:var(--muted);margin:-6px 0 18px}
+.rec{border-left:3px solid var(--accent);padding:2px 0 2px 14px;margin:0 0 18px}
+.rec .lbl{font-size:11.5px;letter-spacing:.07em;text-transform:uppercase;color:var(--muted)}
+.rec .opt{font-size:17px;font-weight:560}
+dl.quiet{display:grid;grid-template-columns:78px 1fr;gap:5px 12px;font-size:13.5px;color:var(--muted);margin:0 0 20px}
+dl.quiet dt{font-size:11px;text-transform:uppercase;letter-spacing:.07em;padding-top:2px;color:var(--faint)}
+dl.quiet dd{margin:0;overflow-wrap:anywhere}
+@media (max-width:420px){dl.quiet{grid-template-columns:1fr;gap:0}dl.quiet dt{padding-top:8px}}
+.choices{display:grid;gap:8px;margin:0 0 18px}
+.choices .h{font-size:12px;color:var(--muted)}
+.choice{display:flex;gap:10px;align-items:flex-start;text-align:left;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:10px 14px;cursor:pointer}
+.choice:hover{border-color:var(--accent)}
+.choice.rec{border-color:var(--accent)}
+.choice.sel{background:var(--ok-soft);border-color:var(--ok)}
+.choice kbd{flex:none}
+.actions{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.btn{border:1px solid var(--line);background:var(--surface);border-radius:12px;padding:10px 16px;cursor:pointer;display:inline-flex;gap:9px;align-items:center;font-weight:550}
+.btn:hover{border-color:var(--accent)}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
+.btn.big{padding:12px 20px;font-size:16px}
+kbd{font-size:10.5px;line-height:1;border:1px solid currentColor;border-radius:4px;padding:2px 4px;opacity:.6;font-weight:500}
+@media (hover:none){.card kbd,.hint{display:none}}
+.more{display:flex;gap:4px 16px;flex-wrap:wrap;align-items:center;margin-top:16px;padding-top:12px;border-top:1px dashed var(--line)}
+.link{background:none;border:0;color:var(--muted);font-size:13.5px;cursor:pointer;padding:4px 0;text-decoration:underline dotted;text-underline-offset:3px}
+.link:hover{color:var(--ink)}
+.nav{margin-left:auto;display:flex;gap:4px}
+.nav button{background:none;border:1px solid var(--line);border-radius:9px;width:34px;height:30px;cursor:pointer;color:var(--muted)}
+.nav button:hover{color:var(--ink);border-color:var(--ink)}
+.hint{font-size:12px;color:var(--faint);text-align:center;margin-top:12px}
+.receipt{margin-top:14px;font-size:13px;color:var(--muted)}
+.receipt summary{cursor:pointer;list-style:none}
+.receipt summary::-webkit-details-marker{display:none}
+.receipt summary b{color:var(--ink);font-weight:600}
+ul.changes{margin:6px 0 0;padding-left:18px}
+ul.changes li{margin:3px 0}
+.happened{background:var(--chip);border-radius:12px;padding:10px 14px;margin:0 0 18px;font-size:13.5px}
+.happened .kicker{font-size:11px}
+.slip{border:1px solid var(--bad);border-left-width:4px;background:var(--bad-soft);border-radius:12px;padding:10px 12px 10px 14px;margin:0 0 14px;display:flex;gap:10px;align-items:flex-start}
+.slip strong{color:var(--bad)}
+.slip ul{margin:4px 0 0;padding-left:18px;font-size:14px}
+.slip .x{margin-left:auto;background:none;border:0;cursor:pointer;color:var(--muted);font-size:18px;line-height:1}
+.shake{animation:shake .38s ease-in-out}
+@keyframes shake{20%{transform:translateX(-5px)}45%{transform:translateX(4px)}70%{transform:translateX(-2px)}}
+.efforts{display:grid;gap:10px;margin:0 0 20px}
+.effort{display:flex;gap:14px;align-items:center;text-align:left;background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:12px 16px;cursor:pointer}
+.effort:hover{border-color:var(--accent)}
+.effort .sz{flex:none;width:64px;font-size:11.5px;text-transform:uppercase;letter-spacing:.08em;color:var(--accent);font-weight:650}
+.tourlist{display:flex;flex-wrap:wrap;gap:6px}
+.pill{border:1px solid var(--line);background:var(--surface);border-radius:99px;padding:4px 12px;cursor:pointer;font-size:13px}
+.pill:hover{border-color:var(--accent)}
+.pill.on{background:var(--accent-soft);border-color:var(--accent);color:var(--accent)}
+.finding{border-left:3px solid var(--warn);background:var(--warn-soft);border-radius:0 12px 12px 0;padding:10px 14px;margin:0 0 18px;font-size:14px}
+.floors-mini{display:flex;flex-direction:column-reverse;gap:6px;margin:0 0 18px}
+.floors-mini div{font-size:13.5px;border:1px solid var(--line);border-radius:10px;padding:6px 12px}
+.floors-mini .fog{color:var(--faint);font-style:italic;font-size:12.5px}
+ul.summary{list-style:none;margin:0 0 16px;padding:0}
+ul.summary li{display:flex;gap:10px;padding:7px 0;border-bottom:1px solid var(--line);font-size:14px;cursor:pointer;align-items:baseline}
+ul.summary li:last-child{border-bottom:0}
+ul.summary .a{margin-left:auto;text-align:right;color:var(--muted);font-size:13px;min-width:0}
+ul.summary .a.need{color:var(--accent)}
+
+/* guide bar + dock */
+.guide{position:fixed;left:50%;transform:translateX(-50%);bottom:62px;width:min(680px,calc(100% - 32px));z-index:25;background:var(--guide);color:var(--on-guide);border-radius:16px;padding:8px 8px 8px 16px;display:flex;align-items:center;gap:10px;box-shadow:var(--shadow)}
+.guide[hidden]{display:none}
+.guide .gt{flex:1;min-width:0;font-size:13px;line-height:1.35}
+.guide .gt small{display:block;opacity:.65;font-size:11.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.guide .gt .lbl{display:block;font-weight:600;overflow-wrap:anywhere}
+.guide .exp{display:inline-block;font-size:11px;font-weight:600;padding:0 6px;border-radius:99px;background:var(--bad);color:var(--surface);margin-left:6px;vertical-align:1px}
+.guide .next{flex:none;background:var(--accent);color:var(--on-accent);border:0;border-radius:11px;padding:10px 18px;font-weight:650;cursor:pointer}
+.guide .gx{flex:none;background:none;border:0;color:inherit;opacity:.6;cursor:pointer;font-size:18px;padding:4px 6px}
+.dock{position:fixed;bottom:0;left:0;right:0;z-index:24;display:flex;justify-content:center;gap:4px;padding:10px 16px calc(10px + env(safe-area-inset-bottom));background:linear-gradient(to bottom,transparent,var(--bg) 45%)}
+.dock button{border:1px solid var(--line);background:var(--surface);border-radius:99px;padding:6px 14px;font-size:13px;cursor:pointer;color:var(--muted);display:inline-flex;gap:6px;align-items:center}
+.dock button:hover,.dock button.on{color:var(--ink);border-color:var(--ink)}
+.dock .n{font-variant-numeric:tabular-nums;font-size:11.5px;opacity:.75}
+.dock .flag{width:7px;height:7px;border-radius:99px;background:var(--warn)}
+
+/* sheets */
+.scrim{position:fixed;inset:0;background:var(--scrim);z-index:35;opacity:0;pointer-events:none;transition:opacity .2s}
+.scrim.on{opacity:1;pointer-events:auto}
+.panel{position:fixed;z-index:40;background:var(--surface);display:flex;flex-direction:column;visibility:hidden;transition:transform .26s ease,visibility 0s linear .26s;box-shadow:var(--shadow)}
+.panel.open{visibility:visible;transform:none;transition:transform .26s ease}
+.sheet{top:0;right:0;bottom:0;width:min(480px,100%);transform:translateX(100%);border-left:1px solid var(--line)}
+.drawer{left:0;right:0;bottom:0;max-height:72vh;transform:translateY(100%);border-top:1px solid var(--line);border-radius:20px 20px 0 0;max-width:860px;margin:0 auto}
+.phead{display:flex;align-items:center;gap:8px;padding:14px 16px 10px;border-bottom:1px solid var(--line)}
+.phead h2{font-size:16px;margin:0;margin-right:auto}
+.phead .x{background:none;border:0;font-size:22px;line-height:1;cursor:pointer;color:var(--muted);padding:2px 6px}
+.pbody{overflow:auto;padding:14px 16px 28px;overscroll-behavior:contain}
+.pbody h3{font-size:12px;text-transform:uppercase;letter-spacing:.07em;color:var(--muted);margin:20px 0 8px;font-weight:600}
+.pbody h3:first-child{margin-top:4px}
+.cmp{display:grid;gap:14px}
+.cmp .row{display:grid;grid-template-columns:1fr auto;gap:2px 10px;font-variant-numeric:tabular-nums;font-size:13.5px}
+.cmp .row .k{font-weight:600}
+.bar{grid-column:1/-1;height:8px;border-radius:99px;background:var(--chip);overflow:hidden}
+.bar i{display:block;height:100%;border-radius:99px}
+.bar.sv i{background:var(--accent)}
+.bar.wf i{background:var(--faint)}
+.stats{font-size:13px;color:var(--muted)}
+.gauge{height:8px;border-radius:99px;background:var(--chip);overflow:hidden;margin:6px 0}
+.gauge i{display:block;height:100%;background:var(--accent)}
+.mrow{display:flex;gap:10px;align-items:center;margin:6px 0;font-size:13.5px}
+.mrow span{flex:1;min-width:0}
+select{padding:5px 8px;border-radius:8px;border:1px solid var(--line);background:var(--surface)}
+details.fold{border-top:1px solid var(--line);padding:10px 0}
+details.fold summary{cursor:pointer;font-size:14px}
+.scroll{overflow-x:auto;margin-top:8px}
+table{border-collapse:collapse;width:100%;font-size:12.5px;font-variant-numeric:tabular-nums}
+th,td{text-align:left;padding:5px 6px;border-bottom:1px solid var(--line);vertical-align:top}
+th{color:var(--muted);font-weight:500}
+td.n,th.n{text-align:right;white-space:nowrap}
+td .muted{font-size:11.5px}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+@media (max-width:420px){.grid2{grid-template-columns:1fr}}
+.grid2 button{text-align:left}
+.chip{display:inline-block;font-size:11px;padding:1px 7px;border-radius:99px;background:var(--chip);color:var(--muted);white-space:nowrap}
+.chip.locked,.chip.fact,.chip.ready-for-agent,.chip.built,.chip.intaken,.chip.published,.chip.ok{background:var(--ok-soft);color:var(--ok)}
+.chip.tentative,.chip.briefed,.chip.sweeping,.chip.rework,.chip.draft,.chip.specced{background:var(--warn-soft);color:var(--warn)}
+.chip.superseded,.chip.moot,.chip.fail{background:var(--bad-soft);color:var(--bad)}
+.chip.superseded,.chip.moot{text-decoration:line-through}
+.chip.open{background:var(--accent-soft);color:var(--accent)}
+.floor{border:1px solid var(--line);border-radius:12px;padding:10px 12px}
+.floor.cur{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}
+.floor-list{display:flex;flex-direction:column-reverse;gap:8px}
+.fh{display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-weight:600;font-size:14px}
+.dec{display:flex;gap:8px;align-items:baseline;font-size:13px;margin:5px 0;flex-wrap:wrap}
+.dec .t{flex:1;min-width:0}
+.fog{font-size:12.5px;color:var(--faint);font-style:italic;margin-top:6px}
+.tk{border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin:0 0 8px}
+.tk.rw{border-left:4px solid var(--warn)}
+.tk dl{display:grid;grid-template-columns:80px 1fr;gap:3px 10px;font-size:13px;margin:8px 0 0}
+.tk dt{color:var(--muted)} .tk dd{margin:0;overflow-wrap:anywhere}
+pre.trace{margin:0;background:var(--chip);border-radius:12px;padding:12px;font:12px/1.55 ui-monospace,Menlo,Consolas,monospace;white-space:pre-wrap;overflow-wrap:anywhere}
+.tabs{display:flex;gap:4px}
+@media (prefers-reduced-motion: reduce){
+  .delta{animation:none}
+  .enter-r,.enter-l,.shake{animation:none}
+  .panel,.panel.open,.scrim{transition:none}
+}
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="brand"><b>surveyor</b><span id="crumb">a sample run on Tallybook</span></div>
+  <button class="tbtn" data-ui="sheet:tours" id="b-tours">Tours</button>
+  <button class="tbtn" data-ui="sheet:actions" id="b-actions">Actions</button>
+  <button class="meter" id="meter" data-ui="sheet:cost" aria-label="Cost so far; open the ledger"><span class="m1" id="m1">$0.000</span><span class="m2" id="m2">0.0 min of you</span></button>
+</header>
+
+<main><div id="slot"></div></main>
+
+<div class="guide" id="guide" hidden></div>
+<nav class="dock" id="dock"></nav>
+
+<div class="scrim" id="scrim" data-ui="close"></div>
+<aside class="panel sheet" id="sheet" aria-label="Details"><div class="phead"><h2 id="sheet-h"></h2><button class="x" data-ui="close" aria-label="Close">×</button></div><div class="pbody" id="sheet-b"></div></aside>
+<aside class="panel drawer" id="drawer" aria-label="Map, tickets and trace"><div class="phead"><div class="tabs" id="drawer-tabs"></div><span style="margin-right:auto"></span><button class="x" data-ui="close" aria-label="Close">×</button></div><div class="pbody" id="drawer-b"></div></aside>
+
+<!-- ===================================================================
+     The portable module, copied byte-for-byte from sample-run.prototype.html.
+     =================================================================== -->
+<script id="surveyor-model">
+const Surveyor = (() => {
+
+// ---- Prices: $ per million tokens, Anthropic API list price (claude-api skill, cached 2026-11-03).
+// Cache writes (5-minute TTL) cost 1.25x input. Cache reads: 0.05x on Opus 5.5 / Sonnet 5.5.
+// Haiku 5.5 cache read is ASSUMED at 0.1x (not stated in the skill).
+const PRICES = {
+  'claude-opus-5-5':   { label: 'Opus 5.5',   in: 4.00, out: 20.00, read: 0.20 },
+  'claude-sonnet-5-5': { label: 'Sonnet 5.5', in: 2.00, out: 10.00, read: 0.10 },
+  'claude-haiku-5-5':  { label: 'Haiku 5.5',  in: 0.10, out: 0.50,  read: 0.01 },
+};
+const CACHE_WRITE = 1.25;
+
+// ---- Token sizes. Estimates, not measurements. Output figures include thinking tokens.
+const K = {
+  SYS: 18000,          // Claude Code system prompt + tool definitions (shared, already cached)
+  SKILL: 6000,         // surveyor SKILL.md + the mode reference loaded on demand
+  SUB_SKILL: 2500,     // instructions a subagent is started with
+  MAP_BASE: 1500,      // destination + floor epic as read at session start
+  MAP_PER_TICKET: 300, // each decision ticket's line in `bd list --json`
+  CARD_OUT: 450,       // one assumption card as returned by a briefing subagent
+  WF_SKILL: 5000,      // wayfinder SKILL.md (baseline)
+};
+
+// Each profile describes one agent run: a fresh context of `start` tokens, `turns` model calls,
+// each call reading `toolIn` tokens of tool results and writing `out` tokens (last call: `finalOut`).
+const P = {
+  explore:   { role: 'research', start: K.SYS + K.SUB_SKILL + 800,  turns: 10, toolIn: 4000, out: 300, finalOut: 1500, why: 'maps the codebase for the floor' },
+  research:  { role: 'research', start: K.SYS + K.SUB_SKILL + 400,  turns: 5,  toolIn: 3500, out: 200, finalOut: 600,  why: 'answers a fact; never sees the leaning' },
+  brief:     { role: 'brief',    start: K.SYS + K.SUB_SKILL + 1200, turns: 6,  toolIn: 3000, out: 300, finalOut: K.CARD_OUT, why: 'reads code and writes one card' },
+  prototype: { role: 'brief',    start: K.SYS + K.SUB_SKILL + 1500, turns: 18, toolIn: 2000, out: 1200, finalOut: 500, why: 'builds variants; does not pick one' },
+  dive:      { role: 'main',     start: K.SYS + K.SKILL + 4000,     turns: 8,  toolIn: 2500, out: 900, finalOut: 400,  why: 'side session: ticket + its decisions only' },
+  intake:    { role: 'brief',    start: K.SYS + K.SUB_SKILL + 1500, turns: 8,  toolIn: 5000, out: 300, finalOut: 800,  why: 'reads closed tickets and the diff' },
+  implement: { role: 'main',     start: K.SYS + 1500,               turns: 14, toolIn: 2500, out: 600, finalOut: 400,  why: 'small effort: just build it' },
+  // wayfinder baseline
+  wfTicket:  { start: K.SYS + K.WF_SKILL, turns: 12, toolIn: 2500, out: 700, finalOut: 600 },
+  wfSpec:    { start: K.SYS + 4000,       turns: 8,  toolIn: 2000, out: 900, finalOut: 3000 },
+  wfTickets: { start: K.SYS + 4000,       turns: 10, toolIn: 2000, out: 900, finalOut: 4000 },
+};
+
+// Human minutes. Estimates.
+const H = {
+  page: 1.0, readCard: 0.8, accept: 0.2, correct: 1.5, skimTentative: 0.15,
+  inline: 6.0, dive: 5.0, divePrompt: 0.5, pickPrototype: 3.0, ticketReview: 3.0,
+  supersede: 2.0, intakeReview: 2.0, sizeConfirm: 0.5, reviewDiff: 4.0,
+  wfQuestion: 2.5, wfQuestionsPerTicket: 3, wfFact: 1.0, wfSpec: 5.0, wfTickets: 6.0,
+};
+
+function agentRun(p, extraStart = 0) {
+  const t = { input: 0, cacheWrite: 0, cacheRead: 0, output: 0 };
+  let ctx = p.start + extraStart, prev = 0;
+  for (let i = 0; i < p.turns; i++) {
+    const shared = i === 0 ? K.SYS : prev;     // the prefix that is already in the cache
+    t.cacheRead += shared;
+    t.cacheWrite += ctx - shared;
+    const o = i === p.turns - 1 ? p.finalOut : p.out;
+    t.output += o;
+    prev = ctx;
+    ctx += o + (i < p.turns - 1 ? p.toolIn : 0);
+  }
+  t.peak = ctx;
+  return t;
+}
+
+function price(ev) {
+  const p = PRICES[ev.model];
+  return (ev.input * p.in + ev.cacheWrite * p.in * CACHE_WRITE + ev.cacheRead * p.read + ev.output * p.out) / 1e6;
+}
+
+// ---------------------------------------------------------------- sample project
+const EFFORTS = {
+  small: {
+    size: 'small', title: 'Fix: invoice totals round each line instead of the sum',
+    sizing: 'One file (src/money.ts), the cause is known (issue #41), and it fits one session.',
+  },
+  medium: {
+    size: 'medium', title: 'Export invoices to CSV for the accountant',
+    sizing: 'A few open questions, one module to extend (src/reports/), one session of planning.',
+    floors: [{ id: 'tb-m', name: 'CSV export', fog: [] }],
+    decisions: [
+      { id: 'm1', floor: 'tb-m', kind: 'research', q: 'Is there an existing export or report module?',
+        fact: 'Yes: src/reports/ builds PDF statements; its query layer can be reused.' },
+      { id: 'm2', floor: 'tb-m', kind: 'grilling', door: 'two-way', confidence: 'Confident', blockedBy: ['m1'],
+        q: 'One row per invoice line, not per invoice?', options: ['One row per line (recommended)', 'One row per invoice'], rec: 0,
+        evidence: 'The accountant\'s sample sheet (docs/accountant-sample.xlsx) is per line.', ifWrong: 'Change one query; cheap.', unblocks: ['M1'] },
+      { id: 'm3', floor: 'tb-m', kind: 'grilling', door: 'two-way', confidence: 'Unclear', blockedBy: ['m1'],
+        q: 'Leave voided invoices out of the export?', options: ['Leave them out (recommended)', 'Include them with a status column'], rec: 0,
+        evidence: 'Nothing in the code or docs says; the PDF statements leave them out.', ifWrong: 'The accountant reconciles against the wrong total.', unblocks: ['M1'] },
+    ],
+    tickets: [
+      { id: 'M1', floor: 'tb-m', title: 'Accountant downloads a CSV of invoices for a date range', restsOn: ['m2', 'm3'], blockers: [],
+        ac: 'Given invoices in March, choosing March 1–31 downloads one row per line with date, client, description, amount; voided invoices follow m3.' },
+    ],
+  },
+  large: {
+    size: 'large', title: 'Clients pay invoices online',
+    sizing: 'Foggy: a payment provider, a new money model, webhooks, refunds and reporting. More than one session.',
+    floors: [
+      { id: 'tb-f0', name: 'Foundation: money and payment state', fog: [] },
+      { id: 'tb-f1', name: 'Pay an invoice, end to end', fog: ['How a client reaches the pay page', 'Receipts', 'What "pending" looks like'] },
+      { id: 'tb-f2', name: 'Partial payments and refunds', fog: ['Refund rules', 'Partial payment UX'] },
+      { id: 'tb-f3', name: 'Reporting', fog: ['Payout reconciliation', 'Fees'] },
+    ],
+    decisions: [
+      { id: 'd1', floor: 'tb-f0', kind: 'research', q: 'Does the app support more than one currency today?',
+        fact: 'No. src/money.ts hard-codes USD and the invoices table has no currency column.' },
+      { id: 'd2', floor: 'tb-f0', kind: 'grilling', door: 'one-way', confidence: 'Likely',
+        q: 'Use the provider\'s hosted checkout page rather than an embedded card form?',
+        options: ['Hosted checkout (recommended)', 'Embedded card form', 'PayPal only'], rec: 0,
+        evidence: 'No card fields anywhere in src/views, so no PCI scope today; a hosted page keeps it that way. research/provider-comparison.md',
+        ifWrong: 'Switching later rewrites the pay flow and the webhook mapping (~2 build tickets).', unblocks: ['d4', 'd5', 'T3', 'T4'] },
+      { id: 'd3', floor: 'tb-f0', kind: 'grilling', door: 'one-way', confidence: 'Confident', blockedBy: ['d1'],
+        q: 'Store money as whole cents (integers) everywhere?', options: ['Whole cents (recommended)', 'Decimal strings'], rec: 0,
+        evidence: 'src/money.ts uses floats; the rounding bug in issue #41 comes from that. Single currency (d1).',
+        ifWrong: 'A later migration touches every amount column.', unblocks: ['T1', 'T2'] },
+      { id: 'd6', floor: 'tb-f0', kind: 'grilling', door: 'two-way', confidence: 'Likely',
+        q: 'Keep the provider keys in the existing .env loader (src/config.ts)?', options: ['.env loader (recommended)', 'A secrets manager'], rec: 0,
+        evidence: 'Every other secret is loaded there; deploys are one VM.', ifWrong: 'Move two variables later; cheap.', unblocks: ['T4'] },
+      { id: 'd8', floor: 'tb-f0', kind: 'grilling', door: 'two-way', confidence: 'Likely',
+        q: 'Style the card form to match the app theme?', options: ['Match the theme (recommended)', 'Provider default'], rec: 0,
+        evidence: 'src/styles/theme.css has tokens for inputs.', ifWrong: 'Cosmetic.', mootIf: { id: 'd2', choice: 0, why: 'A hosted checkout page has no card form of ours.' } },
+      { id: 'd4', floor: 'tb-f0', kind: 'grilling', door: 'two-way', confidence: 'Confident', blockedBy: ['d2'],
+        q: 'Make webhook handling idempotent by recording each processed provider event id?',
+        options: ['Record event ids (recommended)', 'Re-read the payment from the provider on every event'], rec: 0,
+        evidence: 'The provider retries webhooks; the docs say to deduplicate on event id.', ifWrong: 'Duplicate payments on retries; easy to change.', unblocks: ['T3'] },
+      { id: 'd5', floor: 'tb-f0', kind: 'prototype', door: 'one-way', confidence: 'Unclear', blockedBy: ['d2'],
+        q: 'Which payment state model?',
+        options: ['A: a status on the invoice only (unpaid → paid)', 'B: payment records with their own states (pending → succeeded / failed / refunded)', 'C: an event-sourced ledger of payment events'], rec: 1,
+        evidence: 'Partial payments and refunds are on floor 2; A cannot represent them. Talk alone cannot settle B vs C, so prototype.',
+        ifWrong: 'Every later floor builds on it.', unblocks: ['T2', 'T3'],
+        discovers: [{ floor: 'tb-f2', fog: 'How tax is split across partial payments (surfaced by d5)' }] },
+      { id: 'e1', floor: 'tb-f1', kind: 'grilling', door: 'one-way', confidence: 'Unclear',
+        q: 'Clients reach the pay page through a signed link in the invoice email, not a client login?',
+        options: ['Signed link (recommended)', 'Client accounts with login'], rec: 0,
+        evidence: 'Clients have no accounts today (no users table for clients).', ifWrong: 'Adding accounts later is a whole floor.', unblocks: ['U1'] },
+      { id: 'e2', floor: 'tb-f1', kind: 'grilling', door: 'two-way', confidence: 'Likely',
+        q: 'Send receipts through the existing mailer (src/mail/)?', options: ['Existing mailer (recommended)', 'Provider-sent receipts'], rec: 0,
+        evidence: 'Invoices already go out through src/mail/.', ifWrong: 'Swap the sender; cheap.', unblocks: ['U2'] },
+      { id: 'e3', floor: 'tb-f1', kind: 'grilling', door: 'two-way', confidence: 'Unclear',
+        q: 'Show a "Payment processing" badge while a payment is pending?', options: ['Badge (recommended)', 'Keep "Unpaid" until confirmed'], rec: 0,
+        evidence: 'Hosted checkout can leave a payment pending for minutes (bank debits).', ifWrong: 'Confused clients pay twice.', unblocks: ['U3'] },
+    ],
+    tickets: [
+      { id: 'T1', floor: 'tb-f0', title: 'Amounts are whole cents end to end', restsOn: ['d3'], blockers: [],
+        ac: 'Creating an invoice with lines 0.10 + 0.20 shows a total of 0.30; existing invoices migrate without changing any total.' },
+      { id: 'T2', floor: 'tb-f0', title: 'A payment has its own lifecycle', restsOn: ['d5', 'd3'], blockers: ['T1'],
+        ac: 'A payment starts pending and becomes succeeded or failed; an invoice is paid when its succeeded payments cover the total.' },
+      { id: 'T3', floor: 'tb-f0', title: 'Provider events are applied exactly once', restsOn: ['d4', 'd2'], blockers: ['T2'],
+        ac: 'Replaying the same provider notification twice records one payment.' },
+      { id: 'T4', floor: 'tb-f0', title: 'Freelancer\'s client clicks Pay and lands on the hosted checkout', restsOn: ['d2', 'd6'], blockers: ['T2'],
+        ac: 'Pay on an unpaid invoice opens the provider page for the right amount; cancelling returns to the invoice.' },
+      { id: 'U1', floor: 'tb-f1', title: 'Client pays from the emailed link', restsOn: ['e1'], blockers: [],
+        ac: 'The link in the invoice email opens the invoice without a login; a tampered link is refused.' },
+      { id: 'U2', floor: 'tb-f1', title: 'Client gets a receipt', restsOn: ['e2'], blockers: ['U1'],
+        ac: 'A succeeded payment emails a receipt with the amount and invoice number.' },
+      { id: 'U3', floor: 'tb-f1', title: 'Invoice shows a payment in progress', restsOn: ['e3'], blockers: ['U1'],
+        ac: 'While a payment is pending the invoice follows e3; it updates when the payment settles.' },
+    ],
+    intake: {
+      'tb-f0': {
+        finding: 'Build of T3: the provider sends a new event id on each retry of checkout.completed, so deduplicating on event id double-counted two test payments. Deduplicate on the checkout session id instead.',
+        supersede: { id: 'd4', newId: 'd4b', q: 'Make webhook handling idempotent by keying on the checkout session id?', option: 'Key on the checkout session id' },
+        glossary: ['Payment attempt: one trip through the hosted checkout; a payment can have several.'],
+      },
+    },
+  },
+};
+
+const MODELS = Object.keys(PRICES);
+
+// ---------------------------------------------------------------- state
+function init() {
+  return {
+    effort: null, phase: 'unsized', title: '', sizing: '',
+    floors: [], cur: -1, decisions: {}, order: [], tickets: {}, ticketOrder: [],
+    round: null, roundCount: 0, spec: {}, findings: [], glossary: [],
+    main: { session: 0, ctx: 0, peak: 0 },
+    ledger: [], baseline: [], human: [], trace: [],
+    stats: { accepted: 0, corrected: 0, superseded: 0, reworked: 0, cards: 0 },
+    settings: { main: 'claude-opus-5-5', brief: 'claude-sonnet-5-5', research: 'claude-haiku-5-5' },
+    last: { label: 'Start', changes: [], refused: null },
+  };
+}
+
+const clone = (x) => JSON.parse(JSON.stringify(x));
+const resolved = (d) => d && ['locked', 'fact'].includes(d.status);
+const isUndecided = (d) => ['open', 'briefed', 'tentative'].includes(d.status);
+const floorOf = (s) => s.floors[s.cur];
+const modelFor = (s, role) => s.settings[role === 'main' ? 'main' : role === 'research' ? 'research' : 'brief'];
+
+function charge(s, step, who, profile, note, extraStart = 0) {
+  const t = agentRun(profile, extraStart);
+  s.ledger.push({ step, who, model: modelFor(s, profile.role), note: note || profile.why, ...t });
+}
+function mainTurn(s, step, newIn, out, note) {
+  if (!s.main.session) startSession(s, step);
+  const ev = { step, who: `main session ${s.main.session}`, model: s.settings.main, input: 0,
+               cacheRead: s.main.ctx, cacheWrite: newIn, output: out, note };
+  s.main.ctx += newIn + out; s.main.peak = Math.max(s.main.peak, s.main.ctx);
+  s.ledger.push(ev);
+}
+function startSession(s, step) {
+  s.main.session += 1;
+  const mapTokens = K.MAP_BASE + K.MAP_PER_TICKET * s.order.length;
+  s.main.ctx = K.SYS; // cached already
+  s.main.peak = Math.max(s.main.peak, s.main.ctx);
+  // first turn of a session writes the skill + map into the cache
+  s.ledger.push({ step, who: `main session ${s.main.session}`, model: s.settings.main, input: 0,
+    cacheRead: K.SYS, cacheWrite: K.SKILL + mapTokens, output: 400, note: 'new session: loads the skill and the map (bd list --json)' });
+  s.main.ctx += K.SKILL + mapTokens + 400;
+}
+function human(s, step, minutes, note) { s.human.push({ step, minutes, note }); }
+function baseline(s, step, profile, minutes, note, extraStart = 0) {
+  const t = agentRun(profile, extraStart);
+  s.baseline.push({ step, model: s.settings.main, minutes, note, ...t });
+}
+function bd(s, line) { s.trace.push(line); }
+
+function refuse(s, label, reasons) {
+  const n = clone(s);
+  n.last = { label, changes: [], refused: Array.isArray(reasons) ? reasons : [reasons] };
+  return n;
+}
+
+function frontier(s) {
+  const f = floorOf(s); if (!f) return [];
+  return s.order.map((id) => s.decisions[id]).filter((d) =>
+    d.floor === f.id && d.status === 'open' && (d.blockedBy || []).every((b) => resolved(s.decisions[b])));
+}
+
+function readiness(s, t) {
+  const reasons = [];
+  for (const r of t.restsOn) {
+    const d = s.decisions[r];
+    if (!d) reasons.push(`rests on ${r}, which does not exist`);
+    else if (d.status === 'superseded') reasons.push(`rests on ${r}, which was superseded by ${d.supersededBy}`);
+    else if (!resolved(d)) reasons.push(`rests on ${r}, which is still ${d.status}`);
+  }
+  for (const b of t.blockers) if (!s.tickets[b]) reasons.push(`blocker ${b} is not a ticket`);
+  if (!t.ac) reasons.push('no acceptance criteria');
+  return { ok: reasons.length === 0, reasons };
+}
+
+// ---------------------------------------------------------------- reducer
+function dispatch(state, action) {
+  const s = clone(state);
+  const ch = [];
+  const label = describe(state, action);
+  const done = () => { s.last = { label, changes: ch, refused: null }; return s; };
+  const R = (why) => refuse(state, label, why);
+  const E = state.effort && EFFORTS[state.effort];
+
+  switch (action.type) {
+    case 'RESET': return init();
+
+    case 'SET_MODEL': {
+      s.settings[action.role] = action.model;
+      ch.push(`${action.role} model is now ${PRICES[action.model].label}; it prices actions from here on`);
+      return done();
+    }
+
+    case 'SIZE': {
+      if (state.effort) return R('This run is already sized. Reset to try another effort.');
+      const e = EFFORTS[action.effort];
+      s.effort = action.effort; s.title = e.title; s.sizing = e.sizing;
+      mainTurn(s, 'Size', 1500, 900, 'reads the request and skims the code to size it');
+      human(s, 'Size', H.sizeConfirm, 'confirm the size call');
+      ch.push(`Sized as ${e.size.toUpperCase()}: ${e.sizing}`);
+      if (e.size === 'small') { s.phase = 'implement'; ch.push('Small work gets no map and no tickets: surveyor implements it.'); }
+      else {
+        s.phase = 'chart';
+        s.floors = e.floors.map((f, i) => ({ ...clone(f), status: i === 0 ? 'next' : 'deferred' }));
+        for (const d of e.decisions) { s.decisions[d.id] = { ...clone(d), status: 'fog' }; }
+        bd(s, `bd create "${e.title}" --type epic --labels survey:map`);
+        for (const [i, f] of s.floors.entries()) {
+          bd(s, `bd create "${f.name}" --type epic --parent tb-map --labels survey:floor   # ${f.id}`);
+          if (i > 0) bd(s, `bd defer ${f.id}`);
+        }
+        if (e.size === 'large') ch.push(`Map with ${s.floors.length} floors; only floor 0 will be charted in detail, the rest stay fog.`);
+        else ch.push('Medium: one floor, one round of cards, then tickets.');
+      }
+      return done();
+    }
+
+    case 'IMPLEMENT': {
+      if (state.effort !== 'small') return R(state.effort ? 'Only small efforts are implemented directly; this one needs a map.' : 'Size the work first.');
+      if (state.phase === 'done') return R('Already implemented.');
+      charge(s, 'Implement', 'main session 1 (implementing)', P.implement);
+      human(s, 'Implement', H.reviewDiff, 'review the diff');
+      s.phase = 'done';
+      ch.push('Fixed in one session: sum in cents, round once. No tickets, no map.');
+      bd(s, '# no beads: the change is the plan');
+      return done();
+    }
+
+    case 'CHART': {
+      if (!E || E.size === 'small') return R(E ? 'Small efforts have no floors to chart.' : 'Size the work first.');
+      const prev = state.floors[state.cur];
+      const nextIdx = state.cur + 1;
+      if (prev && prev.status !== 'intaken') {
+        return R([`Floor "${prev.name}" is ${prev.status}. The next floor is charted only after the current one is built and its intake is done.`]);
+      }
+      if (nextIdx >= state.floors.length) return R('No floors left.');
+      const nf = s.floors[nextIdx];
+      const decs = s.order.length + E.decisions.filter((d) => d.floor === nf.id).length;
+      if (!E.decisions.some((d) => d.floor === nf.id)) return R(`Floor "${nf.name}" is beyond this prototype's script; it stays fog.`);
+      s.cur = nextIdx;
+      if (nextIdx > 0) { startSession(s, `Chart ${nf.id}`); ch.push(`New session ${s.main.session} for the new floor: context starts small again.`); }
+      charge(s, `Chart ${nf.id}`, 'explore subagent', P.explore);
+      mainTurn(s, `Chart ${nf.id}`, 1500 + 200 * decs, 2500, 'writes the floor\'s decision tickets');
+      nf.status = 'sweeping';
+      bd(s, `bd undefer ${nf.id}`);
+      for (const d of Object.values(s.decisions)) {
+        if (d.floor !== nf.id || d.status !== 'fog') continue;
+        d.status = 'open'; s.order.push(d.id);
+        const labels = [`survey:${d.kind}`]; if (d.door === 'one-way') labels.push('load-bearing');
+        bd(s, `bd create "${d.q}" --type decision --parent ${nf.id} --labels ${labels.join(',')}   # ${d.id}`);
+        for (const b of d.blockedBy || []) bd(s, `bd dep ${b} --blocks ${d.id}`);
+      }
+      nf.fog = nf.fog.filter(() => false);
+      ch.push(`Charted "${nf.name}": ${s.order.filter((id) => s.decisions[id].floor === nf.id).length} decision tickets. Floors above stay fog.`);
+      s.phase = 'sweep';
+      return done();
+    }
+
+    case 'BRIEF_ROUND': {
+      const f = floorOf(s);
+      if (!f || f.status !== 'sweeping') return R('No floor is being swept. Chart one first.');
+      if (state.round && state.round.open) return R('A round is already waiting for your answers.');
+      // facts first: research subagents, never asked
+      const facts = frontier(s).filter((d) => d.kind === 'research');
+      for (const d of facts) {
+        charge(s, `Round ${s.roundCount + 1}`, `research subagent (${d.id})`, P.research);
+        d.status = 'fact'; d.answer = d.fact;
+        bd(s, `bd close ${d.id} --reason "${d.fact}"`);
+        baseline(s, `Round ${s.roundCount + 1}`, P.wfTicket, H.wfFact, `${d.id}: one wayfinder session`, K.MAP_BASE + K.MAP_PER_TICKET * s.order.length);
+        ch.push(`${d.id} answered by research, not by you: "${d.fact}"`);
+      }
+      const cards = frontier(s).filter((d) => d.kind !== 'research').slice(0, 7);
+      if (!cards.length) {
+        if (facts.length) { return done(); }
+        return R('The frontier is empty. Write the spec.');
+      }
+      s.roundCount += 1;
+      for (const d of cards) {
+        charge(s, `Round ${s.roundCount}`, `briefing subagent (${d.id})`, P.brief);
+        const auto = d.door === 'two-way' && ['Confident', 'Likely'].includes(d.confidence);
+        d.status = auto ? 'tentative' : 'briefed';
+        d.choice = auto ? d.rec : null;
+        bd(s, auto ? `bd label add ${d.id} tentative   # agent decided: ${d.options[d.rec]}` : `bd update ${d.id} --assignee human`);
+      }
+      mainTurn(s, `Round ${s.roundCount}`, cards.length * K.CARD_OUT + 300, 1200, 'merges the briefs into one page');
+      s.round = { n: s.roundCount, cards: cards.map((d) => d.id), open: true };
+      s.stats.cards += cards.length;
+      human(s, `Round ${s.roundCount}`, H.page, 'open the round page');
+      bd(s, `bd gate create --human "round ${s.roundCount}"`);
+      const need = cards.filter((d) => d.status === 'briefed').length;
+      ch.push(`Round ${s.roundCount}: ${cards.length} cards (${need} need you, ${cards.length - need} pre-filled as tentative).`);
+      return done();
+    }
+
+    case 'ANSWER': {
+      const d = s.decisions[action.id];
+      if (!state.round || !state.round.open || !state.round.cards.includes(action.id)) return R(`${action.id} is not on an open round page.`);
+      if (d.kind === 'prototype' && !d.prototyped) return R(`${d.id} needs its prototype first: talk can't settle it, and you pick from the variants.`);
+      const wasTentative = d.status === 'tentative';
+      d.choice = action.choice; d.answered = true;
+      const corrected = action.choice !== d.rec;
+      human(s, `Round ${state.round.n}`, (wasTentative ? H.skimTentative : H.readCard) + (corrected ? H.correct : H.accept) + (d.kind === 'prototype' ? H.pickPrototype : 0),
+        `${d.id}: ${corrected ? 'correct' : 'accept'}`);
+      d.status = 'briefed'; d.ready = true;
+      ch.push(`${d.id}: you ${corrected ? 'corrected it to' : 'accepted'} "${d.options[action.choice]}".`);
+      return done();
+    }
+
+    case 'AGENT_PICK': {
+      const d = state.decisions[action.id];
+      return R(`The agent never picks a prototype's winner (${d ? d.id : action.id}). You pick from the variants.`);
+    }
+
+    case 'RUN_PROTOTYPE': {
+      const d = s.decisions[action.id];
+      if (!d || d.kind !== 'prototype') return R('Only prototype tickets get a prototype.');
+      if (d.prototyped) return R('The prototype already exists.');
+      if (!state.round || !state.round.cards.includes(d.id)) return R(`${d.id} is not on the round page yet.`);
+      charge(s, `Round ${state.round.n}`, `prototype subagent (${d.id})`, P.prototype);
+      d.prototyped = true;
+      bd(s, `bd comment ${d.id} "prototype: branch prototype/${d.id}-state-model, variants A/B/C"`);
+      ch.push(`${d.id}: built ${d.options.length} throwaway variants on a prototype branch. The card now links them.`);
+      return done();
+    }
+
+    case 'DISCUSS_INLINE': {
+      const d = s.decisions[action.id];
+      if (!state.round || !state.round.open || !state.round.cards.includes(action.id)) return R(`${action.id} is not on an open round page.`);
+      const before = s.main.ctx;
+      mainTurn(s, `Round ${state.round.n}`, 2800, 900, `${d.id}: talk it through in the main session (1/3)`);
+      mainTurn(s, `Round ${state.round.n}`, 600, 900, `${d.id}: talk it through (2/3)`);
+      mainTurn(s, `Round ${state.round.n}`, 600, 900, `${d.id}: talk it through (3/3)`);
+      human(s, `Round ${state.round.n}`, H.inline, `${d.id}: three-paragraph answers in the terminal`);
+      ch.push(`Main-session context grew by ${(s.main.ctx - before).toLocaleString()} tokens, and every later main turn this session re-reads them.`);
+      return done();
+    }
+
+    case 'DIVE': {
+      const d = s.decisions[action.id];
+      if (!state.round || !state.round.open || !state.round.cards.includes(action.id)) return R(`${action.id} is not on an open round page.`);
+      if (d.dived) return R('Already dived; the summary is on the card.');
+      const deps = (d.blockedBy || []).length;
+      charge(s, `Round ${state.round.n}`, `dive side session (${d.id})`, P.dive, `loads ${d.id} and ${deps} decision(s) it rests on, nothing else`, deps * 500);
+      const before = s.main.ctx;
+      mainTurn(s, `Round ${state.round.n}`, P.dive.finalOut, 100, `${d.id}: reads the dive summary`);
+      human(s, `Round ${state.round.n}`, H.dive + H.divePrompt, `${d.id}: dive conversation`);
+      d.dived = true;
+      bd(s, `bd comment ${d.id} "dive summary: ..."`);
+      ch.push(`Dive on ${d.id} ran in a side session; the main session grew by only ${(s.main.ctx - before).toLocaleString()} tokens (the summary).`);
+      return done();
+    }
+
+    case 'SUBMIT_ROUND': {
+      if (!state.round || !state.round.open) return R('No round is open.');
+      const missing = state.round.cards.map((id) => state.decisions[id]).filter((d) => d.status === 'briefed' && !d.ready);
+      if (missing.length) return R(missing.map((d) => `${d.id} still needs your answer (${d.door === 'one-way' ? 'load-bearing' : d.confidence})`));
+      const n = state.round.n;
+      bd(s, `bd gate close   # round ${n} submitted`);
+      // reconcile: moot first, then lock
+      for (const id of state.round.cards) {
+        const d = s.decisions[id];
+        if (d.mootIf) {
+          const t = s.decisions[d.mootIf.id];
+          if (t && t.choice === d.mootIf.choice && state.round.cards.includes(t.id)) {
+            d.status = 'moot'; ch.push(`${d.id} is moot: ${d.mootIf.why}`);
+            bd(s, `bd close ${d.id} --labels out-of-scope --reason "${d.mootIf.why}"`);
+            continue;
+          }
+        }
+        const tentativeUntouched = !d.ready;
+        const corrected = d.choice !== d.rec;
+        if (corrected) s.stats.corrected++; else s.stats.accepted++;
+        if (tentativeUntouched) human(s, `Round ${n}`, H.skimTentative, `${d.id}: skimmed, left as is`);
+        d.status = 'locked';
+        d.answer = d.options[d.choice];
+        bd(s, `bd close ${d.id} --reason "${d.answer}" --suggest-next`);
+        if (tentativeUntouched) bd(s, `bd label remove ${d.id} tentative`);
+        baseline(s, `Round ${n}`, P.wfTicket, H.wfQuestion * H.wfQuestionsPerTicket, `${d.id}: one wayfinder session`, K.MAP_BASE + K.MAP_PER_TICKET * s.order.length);
+        for (const disc of d.discovers || []) {
+          const fl = s.floors.find((f) => f.id === disc.floor);
+          if (fl) { fl.fog.push(disc.fog); ch.push(`Reconcile: ${d.id}'s answer surfaced new fog on "${fl.name}": ${disc.fog}`); }
+          bd(s, `bd update ${disc.floor} --notes "+ ${disc.fog}"   # discovered-from:${d.id}`);
+        }
+      }
+      mainTurn(s, `Round ${n}`, 800, 1500, 'reconcile: conflicts, moot tickets, next frontier');
+      s.round.open = false;
+      const locked = state.round.cards.filter((id) => s.decisions[id].status === 'locked').length;
+      ch.push(`Round ${n} closed: ${locked} decisions locked (tentatives you left alone are accepted).`);
+      if (!frontier(s).length && !Object.values(s.decisions).some((d) => d.floor === floorOf(s).id && isUndecided(d))) {
+        ch.push('Frontier is empty: the floor is ready for its spec.');
+      }
+      return done();
+    }
+
+    case 'WRITE_SPEC': {
+      const f = floorOf(s);
+      if (!f) return R('Nothing charted yet.');
+      if (state.round && state.round.open) return R('A round is still open.');
+      const open = Object.values(state.decisions).filter((d) => d.floor === f.id && isUndecided(d));
+      if (open.length) return R(open.map((d) => `${d.id} is still ${d.status}`));
+      if (state.spec[f.id]) return R('The spec is already written.');
+      const nDec = Object.values(s.decisions).filter((d) => d.floor === f.id && resolved(d)).length;
+      mainTurn(s, `Spec ${f.id}`, 500, 3000, 'collapses the floor\'s decisions into a short spec');
+      baseline(s, `Spec ${f.id}`, P.wfSpec, H.wfSpec, 'to-spec session', 400 * nDec);
+      s.spec[f.id] = true; f.status = 'specced';
+      bd(s, `bd update ${f.id} --description "<spec: problem, user stories, decisions, test seams>"`);
+      ch.push(`Spec written into the floor epic from ${nDec} resolved decisions.`);
+      return done();
+    }
+
+    case 'SLICE_TICKETS': {
+      const f = floorOf(s);
+      if (!f || !state.spec[f.id]) return R('Write the spec first.');
+      const defs = E.tickets.filter((t) => t.floor === f.id);
+      if (defs.every((t) => state.tickets[t.id])) return R('Tickets are already sliced.');
+      mainTurn(s, `Tickets ${f.id}`, 500, 4000, 'slices the spec into vertical build tickets + readiness check');
+      baseline(s, `Tickets ${f.id}`, P.wfTickets, H.wfTickets, 'to-tickets session', 3000);
+      human(s, `Tickets ${f.id}`, H.ticketReview, 'review the breakdown on one page');
+      for (const t of defs) {
+        s.tickets[t.id] = { ...clone(t), status: 'draft' }; s.ticketOrder.push(t.id);
+        s.tickets[t.id].check = readiness(s, s.tickets[t.id]);
+      }
+      const fails = defs.filter((t) => !s.tickets[t.id].check.ok).length;
+      ch.push(`${defs.length} build tickets drafted; ${defs.length - fails} pass the ready-for-agent check.`);
+      return done();
+    }
+
+    case 'PUBLISH': {
+      const f = floorOf(s);
+      const mine = f ? state.ticketOrder.filter((id) => state.tickets[id].floor === f.id) : [];
+      if (!mine.length) return R('No build tickets to publish. Write the spec and slice it first.');
+      const bad = mine.map((id) => s.tickets[id]).map((t) => ({ t, c: readiness(s, t) })).filter((x) => !x.c.ok);
+      if (bad.length) return R(bad.flatMap((x) => x.c.reasons.map((r) => `${x.t.id}: ${r}`)));
+      const pending = mine.filter((id) => s.tickets[id].status === 'draft');
+      if (!pending.length) return R('Already published.');
+      mainTurn(s, `Publish ${f.id}`, 200, 300, 'creates the tickets in beads');
+      for (const id of pending) {
+        const t = s.tickets[id]; t.status = 'ready-for-agent';
+        bd(s, `bd create "${t.title}" --type feature --parent ${f.id} --labels ready-for-agent   # ${t.id}`);
+        for (const r of t.restsOn) bd(s, `bd dep ${r} --blocks ${t.id}`);
+        for (const b of t.blockers) bd(s, `bd dep ${b} --blocks ${t.id}`);
+      }
+      f.status = 'published';
+      if (E.size === 'medium') { s.phase = 'done'; ch.push('Medium effort done: agents pull `bd ready --label ready-for-agent`.'); }
+      ch.push(`${pending.length} tickets are ready for agents.`);
+      return done();
+    }
+
+    case 'BUILD': {
+      const f = floorOf(s);
+      if (!f || f.status !== 'published') return R('Nothing published to build.');
+      for (const id of s.ticketOrder) { const t = s.tickets[id]; if (t.floor === f.id && t.status === 'ready-for-agent') { t.status = 'built'; bd(s, `bd close ${t.id}   # built by an agent outside surveyor`); } }
+      f.status = 'built';
+      ch.push('Agents built the floor (outside surveyor; build tokens are not counted here).');
+      return done();
+    }
+
+    case 'INTAKE': {
+      const f = floorOf(s);
+      if (!f || f.status !== 'built') return R('Intake runs after the floor is built.');
+      charge(s, `Intake ${f.id}`, 'intake subagent', P.intake);
+      mainTurn(s, `Intake ${f.id}`, 800, 1000, 'writes back what the build taught');
+      human(s, `Intake ${f.id}`, H.intakeReview, 'read the intake note');
+      const plan = E.intake && E.intake[f.id];
+      if (plan) {
+        s.findings.push({ floor: f.id, text: plan.finding, supersede: plan.supersede, resolved: false });
+        s.glossary.push(...plan.glossary);
+        ch.push(`Intake finding: ${plan.finding}`);
+        ch.push(`It proposes superseding ${plan.supersede.id}. Locked decisions change only by an explicit supersede.`);
+      } else ch.push('Intake found nothing that changes the plan.');
+      f.status = 'intaken';
+      bd(s, `bd update ${f.id} --notes "intake: ..."`);
+      return done();
+    }
+
+    case 'SUPERSEDE': {
+      const d = s.decisions[action.id];
+      if (!d || d.status !== 'locked') return R(`Only a locked decision can be superseded (${action.id} is ${d ? d.status : 'missing'}).`);
+      const finding = s.findings.find((x) => x.supersede && x.supersede.id === d.id && !x.resolved);
+      const nid = finding ? finding.supersede.newId : `${d.id}b`;
+      const opt = finding ? finding.supersede.option : d.options[(d.choice + 1) % d.options.length];
+      s.decisions[nid] = { ...clone(d), id: nid, q: finding ? finding.supersede.q : d.q, options: [opt], rec: 0, choice: 0,
+        answer: opt, status: 'locked', supersedes: d.id, mootIf: null, discovers: [] };
+      s.order.push(nid);
+      d.status = 'superseded'; d.supersededBy = nid;
+      if (finding) finding.resolved = true;
+      s.stats.superseded++;
+      const affected = [];
+      for (const t of Object.values(s.tickets)) if (t.restsOn.includes(d.id)) {
+        t.status = 'rework'; t.check = readiness(s, t); affected.push(t.id); s.stats.reworked++;
+      }
+      const decDeps = Object.values(s.decisions).filter((x) => (x.blockedBy || []).includes(d.id)).map((x) => x.id);
+      mainTurn(s, `Supersede ${d.id}`, 600, 700, 'lists everything built on the old decision');
+      human(s, `Supersede ${d.id}`, H.supersede, 'approve the supersede');
+      bd(s, `bd supersede ${d.id} --with ${nid}`);
+      ch.push(`${d.id} superseded by ${nid}: "${opt}".`);
+      ch.push(`Flagged for revision: ${[...affected, ...decDeps].join(', ') || 'nothing'}.`);
+      return done();
+    }
+
+    case 'REVISE': {
+      const t = s.tickets[action.id];
+      if (!t || t.status !== 'rework') return R(`${action.id} is not flagged for rework.`);
+      t.restsOn = t.restsOn.map((r) => (s.decisions[r] && s.decisions[r].supersededBy) || r);
+      t.check = readiness(s, t);
+      if (!t.check.ok) return R(t.check.reasons);
+      mainTurn(s, 'Revise', 400, 900, `rewrites ${t.id} on the new decision`);
+      t.status = 'ready-for-agent';
+      bd(s, `bd update ${t.id} --status open   # reopened: rests on ${t.restsOn.join(', ')}`);
+      ch.push(`${t.id} rewritten to rest on ${t.restsOn.join(', ')} and back in the build queue.`);
+      return done();
+    }
+
+    default: return R(`Unknown action ${action.type}`);
+  }
+}
+
+function describe(s, a) {
+  const L = {
+    RESET: 'Reset', SIZE: `Size: ${a.effort}`, IMPLEMENT: 'Implement directly', CHART: 'Chart the next floor',
+    BRIEF_ROUND: 'Brief the frontier (new round)', ANSWER: `Answer ${a.id}`, AGENT_PICK: `Agent picks ${a.id}'s winner`,
+    RUN_PROTOTYPE: `Prototype ${a.id}`, DISCUSS_INLINE: `Talk ${a.id} through in the main session`, DIVE: `Dive on ${a.id}`,
+    SUBMIT_ROUND: 'Submit round', WRITE_SPEC: 'Write the floor spec', SLICE_TICKETS: 'Slice build tickets', PUBLISH: 'Publish tickets',
+    BUILD: 'Agents build the floor', INTAKE: 'Intake', SUPERSEDE: `Supersede ${a.id}`, REVISE: `Revise ${a.id}`, SET_MODEL: `Model for ${a.role}`,
+  };
+  return L[a.type] || a.type;
+}
+
+// ---------------------------------------------------------------- derived numbers
+function totals(s) {
+  const sum = (arr) => arr.reduce((a, e) => {
+    a.input += e.input || 0; a.cacheWrite += e.cacheWrite; a.cacheRead += e.cacheRead; a.output += e.output; a.cost += price(e); return a;
+  }, { input: 0, cacheWrite: 0, cacheRead: 0, output: 0, cost: 0 });
+  const sv = sum(s.ledger), wf = sum(s.baseline);
+  const byModel = {};
+  for (const e of s.ledger) { byModel[e.model] = (byModel[e.model] || 0) + price(e); }
+  const byStep = {};
+  for (const e of s.ledger) { const k = e.step.replace(/ .*/, '') ; byStep[k] = (byStep[k] || 0) + price(e); }
+  const hm = s.human.reduce((a, h) => a + h.minutes, 0);
+  const wm = s.baseline.reduce((a, h) => a + h.minutes, 0);
+  const locked = Object.values(s.decisions).filter((d) => d.status === 'locked').length;
+  const facts = Object.values(s.decisions).filter((d) => d.status === 'fact').length;
+  return { sv, wf, byModel, byStep, humanMin: hm, wfMin: wm, locked, facts,
+    perDecision: locked ? hm / locked : 0, wfPerDecision: (locked + facts) ? wm / (locked + facts) : 0 };
+}
+
+return { init, dispatch, frontier, readiness, totals, price, agentRun, PRICES, K, P, H, EFFORTS, MODELS, CACHE_WRITE };
+})();
+if (typeof module !== 'undefined') module.exports = Surveyor;
+</script>
+
+<!-- =================================================================== the inbox page -->
+<script id="page">
+const $ = (id) => document.getElementById(id);
+const fmt = (n) => Math.round(n).toLocaleString();
+const usd = (n) => n < 0.01 && n > 0 ? '<$0.01' : '$' + n.toFixed(n < 10 ? 3 : 2);
+const esc = (t) => String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const A = (a) => esc(JSON.stringify(a));
+const plain = (o) => String(o).replace(/\s*\(recommended\)$/, '');
+const tokens = (x) => x.input + x.cacheWrite + x.cacheRead + x.output;
+
+let S = Surveyor.init();
+const ui = { focus: 0, dir: 1, correct: false, tour: null, sheet: null, drawer: null, dismissed: false, viewKey: '', shakeSeen: 0, shake: 0, open: new Set() };
+
+const WALKS = [
+  { name: 'Large: floor 0 to floor 1',
+    text: 'Online payments for Tallybook. Watch: research answers a fact without asking you; two-way doors arrive pre-filled; a hosted-checkout answer makes a card-styling ticket moot; the payment model needs a prototype and you pick the winner; the build proves a locked decision wrong, intake proposes a supersede, and the ticket built on it is flagged for rework before floor 1 is charted in a fresh session.',
+    steps: [
+      ['Size the effort', { type: 'SIZE', effort: 'large' }],
+      ['Chart floor 0', { type: 'CHART' }],
+      ['Brief round 1', { type: 'BRIEF_ROUND' }],
+      ['Accept d2 (hosted checkout)', { type: 'ANSWER', id: 'd2', choice: 0 }],
+      ['Accept d3 (whole cents)', { type: 'ANSWER', id: 'd3', choice: 0 }],
+      ['Correct d6 → secrets manager', { type: 'ANSWER', id: 'd6', choice: 1 }],
+      ['Submit round 1', { type: 'SUBMIT_ROUND' }],
+      ['Brief round 2', { type: 'BRIEF_ROUND' }],
+      ['Prototype d5', { type: 'RUN_PROTOTYPE', id: 'd5' }],
+      ['Pick variant B for d5', { type: 'ANSWER', id: 'd5', choice: 1 }],
+      ['Submit round 2', { type: 'SUBMIT_ROUND' }],
+      ['Write the spec', { type: 'WRITE_SPEC' }],
+      ['Slice build tickets', { type: 'SLICE_TICKETS' }],
+      ['Publish', { type: 'PUBLISH' }],
+      ['Agents build floor 0', { type: 'BUILD' }],
+      ['Intake', { type: 'INTAKE' }],
+      ['Supersede d4', { type: 'SUPERSEDE', id: 'd4' }],
+      ['Revise T3', { type: 'REVISE', id: 'T3' }],
+      ['Chart floor 1 (new session)', { type: 'CHART' }],
+      ['Brief round 3', { type: 'BRIEF_ROUND' }],
+      ['Accept e1 (signed link)', { type: 'ANSWER', id: 'e1', choice: 0 }],
+      ['Correct e3 → keep "Unpaid"', { type: 'ANSWER', id: 'e3', choice: 1 }],
+      ['Submit round 3', { type: 'SUBMIT_ROUND' }],
+      ['Write the spec', { type: 'WRITE_SPEC' }],
+      ['Slice build tickets', { type: 'SLICE_TICKETS' }],
+      ['Publish', { type: 'PUBLISH' }],
+    ] },
+  { name: 'Small: just build it',
+    text: 'A rounding bug. Sizing says small, so surveyor builds it: no map, no cards, no tickets. Watch how little planning it costs.',
+    steps: [['Size the effort', { type: 'SIZE', effort: 'small' }], ['Implement', { type: 'IMPLEMENT' }]] },
+  { name: 'Medium: one round',
+    text: 'CSV export. One floor, one round of cards: research settles a fact, one card is pre-filled, one is Unclear, so it is yours. Then the build ticket.',
+    steps: [
+      ['Size the effort', { type: 'SIZE', effort: 'medium' }], ['Chart', { type: 'CHART' }], ['Brief the round', { type: 'BRIEF_ROUND' }],
+      ['Accept m3 (leave voided out)', { type: 'ANSWER', id: 'm3', choice: 0 }], ['Submit', { type: 'SUBMIT_ROUND' }],
+      ['Write the spec', { type: 'WRITE_SPEC' }], ['Slice', { type: 'SLICE_TICKETS' }], ['Publish', { type: 'PUBLISH' }]] },
+  { name: 'Should be refused',
+    text: 'Each red step tries something the rules forbid. Watch the banner: every refusal should name its reason, and the state should not change.',
+    steps: [
+      ['Size the effort', { type: 'SIZE', effort: 'large' }], ['Chart floor 0', { type: 'CHART' }], ['Brief round 1', { type: 'BRIEF_ROUND' }],
+      ['✗ Submit with load-bearing cards unanswered', { type: 'SUBMIT_ROUND' }],
+      ['✗ Write the spec while decisions are open', { type: 'WRITE_SPEC' }],
+      ['Accept d2', { type: 'ANSWER', id: 'd2', choice: 0 }], ['Accept d3', { type: 'ANSWER', id: 'd3', choice: 0 }], ['Submit', { type: 'SUBMIT_ROUND' }],
+      ['Brief round 2', { type: 'BRIEF_ROUND' }],
+      ['✗ Answer d5 before its prototype exists', { type: 'ANSWER', id: 'd5', choice: 1 }],
+      ['✗ Let the agent pick d5\'s winner', { type: 'AGENT_PICK', id: 'd5' }],
+      ['Prototype d5', { type: 'RUN_PROTOTYPE', id: 'd5' }], ['Pick B', { type: 'ANSWER', id: 'd5', choice: 1 }], ['Submit', { type: 'SUBMIT_ROUND' }],
+      ['✗ Publish before slicing tickets', { type: 'PUBLISH' }],
+      ['✗ Chart floor 1 before floor 0 is built and intaken', { type: 'CHART' }],
+      ['✗ Supersede a decision that is still fog', { type: 'SUPERSEDE', id: 'e1' }],
+    ] },
+  { name: 'Dive vs inline',
+    text: 'Same round, two ways to dig into a card. Talking d2 through in the main session adds ~7k tokens that every later main turn re-reads; diving on d3 costs a side session but adds only its summary. Watch the main-context gauge and the cost of the later "Submit".',
+    steps: [
+      ['Size the effort', { type: 'SIZE', effort: 'large' }], ['Chart floor 0', { type: 'CHART' }], ['Brief round 1', { type: 'BRIEF_ROUND' }],
+      ['Talk d2 through inline', { type: 'DISCUSS_INLINE', id: 'd2' }], ['Dive on d3', { type: 'DIVE', id: 'd3' }],
+      ['Accept d2', { type: 'ANSWER', id: 'd2', choice: 0 }], ['Accept d3', { type: 'ANSWER', id: 'd3', choice: 0 }], ['Submit', { type: 'SUBMIT_ROUND' }]] },
+];
+
+// ---------------------------------------------------------------- actions
+function act(a, o = {}) {
+  const before = Surveyor.totals(S);
+  const prevRound = S.round ? S.round.n : 0;
+  S = Surveyor.dispatch(S, a);
+  ui.dismissed = false;
+  if (a.type === 'RESET') { ui.focus = 0; ui.correct = false; ui.tour = null; }
+  if (S.last.refused) ui.shake++;
+  else {
+    if (a.type === 'BRIEF_ROUND' && S.round && S.round.n !== prevRound) { ui.focus = 0; ui.dir = 1; ui.correct = false; }
+    if (a.type === 'ANSWER') { ui.correct = false; if (o.advance) go(ui.focus + 1, true); }
+  }
+  const after = Surveyor.totals(S);
+  render();
+  pulse(after.sv.cost - before.sv.cost, after.humanMin - before.humanMin);
+}
+function go(i, quiet) {
+  const r = S.round; if (!r || !r.open) return;
+  const n = Math.max(0, Math.min(r.cards.length, i));
+  if (n === ui.focus) return;
+  ui.dir = n > ui.focus ? 1 : -1; ui.focus = n; ui.correct = false;
+  if (!quiet) render();
+}
+function startTour(i) {
+  S = Surveyor.init(); ui.tour = { i, step: 0 }; ui.focus = 0; ui.correct = false; ui.sheet = null; ui.drawer = null; ui.viewKey = '';
+  render();
+}
+function tourNext() {
+  const t = ui.tour; if (!t) return;
+  const w = WALKS[t.i]; if (t.step >= w.steps.length) return;
+  const a = w.steps[t.step][1];
+  if (S.round && S.round.open) {
+    if (a.type === 'SUBMIT_ROUND') go(S.round.cards.length, true);
+    else if (a.id && S.round.cards.includes(a.id)) go(S.round.cards.indexOf(a.id), true);
+  }
+  t.step++;
+  act(a);
+}
+
+// ---------------------------------------------------------------- the stage card (non-card steps)
+function stage() {
+  const E = S.effort && Surveyor.EFFORTS[S.effort];
+  if (!E) return { start: true };
+  const f = S.floors[S.cur];
+  const P = (label, a) => ({ label, a });
+  if (E.size === 'small') {
+    return S.phase === 'done'
+      ? { kicker: 'Small effort · done', title: 'Built. The diff is the plan.', lead: 'One session implemented it: no map, no cards, no tickets. You only reviewed the diff.' }
+      : { kicker: 'Small effort', title: S.title, lead: S.sizing + ' Small work skips planning: surveyor just builds it.', primary: P('Implement it', { type: 'IMPLEMENT' }) };
+  }
+  if (!f) return { kicker: `${E.size} effort · sized`, title: S.title, lead: S.sizing, floors: true, primary: P(E.size === 'large' ? 'Chart floor 0' : 'Chart the floor', { type: 'CHART' }) };
+  const fk = `Floor ${S.cur} · ${f.name}`;
+  const next = S.floors[S.cur + 1];
+  const mine = S.ticketOrder.filter((id) => S.tickets[id].floor === f.id);
+  switch (f.status) {
+    case 'sweeping': {
+      const fr = Surveyor.frontier(S);
+      const title = S.round && S.round.n && !S.round.open ? `Round ${S.round.n} is locked` : 'Floor charted';
+      if (fr.length) return { kicker: fk, title, lead: `${fr.length} decision${fr.length > 1 ? 's are' : ' is'} on the frontier. Research subagents answer the facts without asking you; briefing subagents write a card for each of the rest, and surveyor merges them into one round.`, primary: P('Brief the next round', { type: 'BRIEF_ROUND' }) };
+      return { kicker: fk, title: 'Every decision on this floor is settled', lead: 'The frontier is empty. Surveyor collapses the floor\'s decisions into a short spec in the floor epic.', primary: P('Write the floor spec', { type: 'WRITE_SPEC' }) };
+    }
+    case 'specced':
+      if (!mine.length) return { kicker: fk, title: 'Spec written', lead: 'Next, surveyor slices the spec into vertical build tickets and checks each one is ready for an agent.', primary: P('Slice build tickets', { type: 'SLICE_TICKETS' }) };
+      return { kicker: fk, title: `${mine.length} build ticket${mine.length > 1 ? 's' : ''} drafted`, lead: `${mine.filter((id) => Surveyor.readiness(S, S.tickets[id]).ok).length} of ${mine.length} pass the ready-for-agent check. Review them in the Tickets drawer, then publish them to beads.`, primary: P('Publish the tickets', { type: 'PUBLISH' }), drawer: 'tickets' };
+    case 'published':
+      if (E.size === 'medium') return { kicker: fk + ' · done', title: 'Ready for agents', lead: 'Agents pull the work with bd ready --label ready-for-agent. One round of cards was all the planning this needed.', drawer: 'tickets' };
+      return { kicker: fk, title: 'Published to beads', lead: 'Agents build the floor outside surveyor. Build tokens are not counted here.', primary: P('Agents build the floor', { type: 'BUILD' }), drawer: 'tickets' };
+    case 'built':
+      return { kicker: fk, title: 'Built', lead: 'An intake subagent reads the closed tickets and the diff and writes back what the build taught.', primary: P('Run intake', { type: 'INTAKE' }) };
+    case 'intaken': {
+      const fd = S.findings.find((x) => x.floor === f.id && !x.resolved);
+      if (fd) return { kicker: fk + ' · intake', title: `The build proved ${fd.supersede.id} wrong`, finding: fd.text, lead: 'Locked decisions change only by an explicit supersede. Everything built on the old one gets flagged.', primary: P(`Supersede ${fd.supersede.id}`, { type: 'SUPERSEDE', id: fd.supersede.id }) };
+      const rw = mine.filter((id) => S.tickets[id].status === 'rework');
+      if (rw.length) return { kicker: fk + ' · rework', title: `${rw.join(', ')} rest${rw.length > 1 ? '' : 's'} on a superseded decision`, lead: 'Rewrite the ticket on the new decision and it goes back in the build queue.', primary: P(`Revise ${rw[0]}`, { type: 'REVISE', id: rw[0] }), drawer: 'tickets' };
+      if (next) return { kicker: fk + ' · done', title: `On to floor ${S.cur + 1}`, lead: `"${next.name}" is still fog. It gets charted in a fresh session, so the main context starts small again.`, primary: P(`Chart floor ${S.cur + 1} (new session)`, { type: 'CHART' }), drawer: 'map' };
+      return { kicker: fk, title: 'All floors done', lead: '' };
+    }
+  }
+  return { kicker: fk, title: f.status, lead: '' };
+}
+
+// ---------------------------------------------------------------- rendering
+function render() {
+  renderMeter(); renderSlot(); renderGuide(); renderDock(); renderPanels();
+}
+
+function renderMeter() {
+  const t = Surveyor.totals(S);
+  $('m1').textContent = usd(t.sv.cost);
+  $('m2').textContent = `${t.humanMin.toFixed(1)} min of you`;
+  $('crumb').textContent = S.title || 'a sample run on Tallybook';
+  $('b-tours').classList.toggle('on', ui.sheet === 'tours');
+  $('b-actions').classList.toggle('on', ui.sheet === 'actions');
+}
+
+function pulse(dc, dm) {
+  if (dc <= 0.000001 && dm <= 0.000001) return;
+  $('meter').querySelectorAll('.delta').forEach((x) => x.remove());
+  const el = document.createElement('span');
+  el.className = 'delta';
+  el.textContent = [dc > 0 ? '+$' + dc.toFixed(dc < 0.01 ? 4 : 3) : '', dm > 0 ? '+' + dm.toFixed(1) + ' min' : ''].filter(Boolean).join(' · ');
+  $('meter').appendChild(el);
+  setTimeout(() => el.remove(), 1600);
+}
+
+function slipHtml() {
+  const l = S.last;
+  if (!l.refused || ui.dismissed) return '';
+  return `<div class="slip" role="alert" id="slip"><div><strong>Refused: ${esc(l.label)}</strong><ul>${l.refused.map((r) => `<li>${esc(r)}</li>`).join('')}</ul><div class="small muted" style="margin-top:4px">Nothing changed.</div></div><button class="x" data-ui="dismiss" aria-label="Dismiss">×</button></div>`;
+}
+
+function changesHtml() {
+  const l = S.last;
+  if (l.refused || !l.changes.length) return '';
+  return `<ul class="changes">${l.changes.map((c) => `<li>${esc(c)}</li>`).join('')}</ul>`;
+}
+
+function renderSlot() {
+  const r = S.round;
+  let html = slipHtml(), key;
+  if (r && r.open) {
+    if (ui.focus > r.cards.length) ui.focus = r.cards.length;
+    key = `c${r.n}:${ui.focus}`;
+    html += railHtml(r) + (ui.focus < r.cards.length ? cardHtml(S.decisions[r.cards[ui.focus]]) : submitHtml(r));
+    const l = S.last;
+    if (!l.refused && l.changes.length) html += `<details class="receipt" data-k="receipt" ${ui.open.has('receipt') ? 'open' : ''}><summary>Just now · <b>${esc(l.label)}</b> · ${esc(l.changes[0])}${l.changes.length > 1 ? ` <span class="link">+${l.changes.length - 1} more</span>` : ''}</summary>${l.changes.length > 1 ? changesHtml() : ''}</details>`;
+    html += `<div class="hint">A accept · C correct · D dive · T talk inline · ← → move between cards${ui.tour ? ' · N next tour step' : ''}</div>`;
+  } else {
+    const st = stage();
+    key = 's' + S.phase + ':' + S.cur + ':' + (S.floors[S.cur] || {}).status + ':' + (r ? r.n : 0) + ':' + S.findings.filter((x) => x.resolved).length + ':' + S.ticketOrder.length + ':' + (ui.tour ? ui.tour.i : '-');
+    html += stageHtml(st);
+  }
+  $('slot').innerHTML = html;
+  const card = $('slot').querySelector('.card');
+  if (key !== ui.viewKey && card) card.classList.add(key[0] === 'c' && ui.dir < 0 ? 'enter-l' : 'enter-r');
+  ui.viewKey = key;
+  const slip = $('slip');
+  if (slip && ui.shake !== ui.shakeSeen) slip.classList.add('shake');
+  ui.shakeSeen = ui.shake;
+}
+
+function railHtml(r) {
+  const cards = r.cards.map((id) => S.decisions[id]);
+  const need = cards.filter((d) => d.status === 'briefed' && !d.ready).length;
+  const tent = cards.filter((d) => d.status === 'tentative' && !d.ready).length;
+  const done = cards.filter((d) => d.ready).length;
+  const bits = [need ? `<b>${need}</b> need you` : '<b>nothing</b> needs you', tent ? `${tent} pre-filled` : '', done ? `${done} answered` : ''].filter(Boolean).join(' · ');
+  return `<div class="rail"><div class="rail-label">Round ${r.n} · ${bits}</div><div class="dots">${cards.map((d, i) => {
+    const c = d.ready ? 'done' : d.status === 'tentative' ? 'tent' : 'need';
+    return `<button class="dot ${c} ${i === ui.focus ? 'cur' : ''}" data-ui="go:${i}" title="${esc(d.id + '. ' + d.q)}" aria-label="${esc(d.id)}"></button>`;
+  }).join('')}<button class="dot submit ${ui.focus === r.cards.length ? 'cur' : ''}" data-ui="go:${r.cards.length}">submit</button></div></div>`;
+}
+
+function cardHtml(d) {
+  const lb = d.door === 'one-way';
+  const proto = d.kind === 'prototype';
+  const pips = { Confident: '●●●', Likely: '●●○', Unclear: '●○○' }[d.confidence] || '';
+  const letter = (i) => String.fromCharCode(65 + i);
+  let ribbon;
+  if (d.ready) ribbon = `<div class="ribbon done">✓ Your answer: <b>${esc(plain(d.options[d.choice]))}</b>${d.choice !== d.rec ? ' (you corrected it)' : ''}. Change it below, or move on.</div>`;
+  else if (d.status === 'tentative') ribbon = `<div class="ribbon tent">Already filled. The agent chose <b>${esc(plain(d.options[d.choice]))}</b> because it is a cheap-to-reverse door and it is ${esc(d.confidence.toLowerCase())}. Leave it and submitting accepts it, or press A.</div>`;
+  else ribbon = `<div class="ribbon need">Needs you: ${lb ? 'load-bearing, a one-way door' : `the agent is ${esc(d.confidence.toLowerCase())}`}.${proto && !d.prototyped ? ' Talk can\'t settle this one: build the prototype, then you pick the winner.' : ''}</div>`;
+  const showChoices = ui.correct || (proto && d.prototyped);
+  const choices = showChoices ? `<div class="choices"><div class="h">${proto ? 'Pick the winner from the variants' : 'Choose a different answer'}</div>${d.options.map((o, i) => `<button class="choice ${i === d.rec ? 'rec' : ''} ${d.ready && d.choice === i ? 'sel' : ''}" data-act="${A({ type: 'ANSWER', id: d.id, choice: i })}" data-adv="1"><kbd>${i + 1}</kbd><span>${esc(o)}</span></button>`).join('')}</div>` : '';
+  const notes = [];
+  if (d.prototyped) notes.push(`<dt>Prototype</dt><dd>${d.options.length} throwaway variants on branch <code>prototype/${esc(d.id)}-state-model</code></dd>`);
+  if (d.dived) notes.push('<dt>Dive</dt><dd>Side-session summary attached to the ticket.</dd>');
+  const primary = proto && !d.prototyped
+    ? `<button class="btn primary" data-act="${A({ type: 'RUN_PROTOTYPE', id: d.id })}">Build prototype <kbd>P</kbd></button><button class="btn" data-act="${A({ type: 'ANSWER', id: d.id, choice: d.rec })}" data-adv="1">Accept ${letter(d.rec)} <kbd>A</kbd></button>`
+    : `<button class="btn primary" data-act="${A({ type: 'ANSWER', id: d.id, choice: d.rec })}" data-adv="1">${proto ? 'Pick ' + letter(d.rec) + ', as recommended' : 'Accept'} <kbd>A</kbd></button>`;
+  const more = [
+    `<button class="link" data-act="${A({ type: 'DIVE', id: d.id })}" title="A side session loads this ticket and what it rests on; only its summary returns to the main session">Dive <kbd>D</kbd></button>`,
+    `<button class="link" data-act="${A({ type: 'DISCUSS_INLINE', id: d.id })}" title="Talk it through in the main session: every later turn re-reads it">Talk it through inline <kbd>T</kbd></button>`,
+  ];
+  if (proto) {
+    if (d.prototyped) more.unshift(`<button class="link" data-act="${A({ type: 'RUN_PROTOTYPE', id: d.id })}">Build prototype</button>`);
+    more.push(`<button class="link" data-act="${A({ type: 'AGENT_PICK', id: d.id })}">Let the agent pick</button>`);
+  }
+  return `<article class="card" id="card">
+    <div class="meta"><span class="cid">${esc(d.id)}</span>
+      <span class="mark ${lb ? 'one' : ''}" title="${lb ? 'One-way door: expensive to reverse' : 'Two-way door: cheap to reverse'}">${lb ? '▮ one-way door' : '◫ two-way door'}</span>
+      ${pips ? `<span class="mark" title="Agent confidence"><span class="pips">${pips}</span>${esc(d.confidence)}</span>` : ''}
+      <span class="mark">${esc(d.kind)}</span></div>
+    ${ribbon}
+    <h2 class="q">${esc(d.q)}</h2>
+    <div class="rec"><div class="lbl">${d.status === 'tentative' && !d.ready ? 'Agent\'s pick' : 'Recommended'}</div><div class="opt">${proto ? letter(d.rec) + ': ' : ''}${esc(plain(d.options[d.rec]))}</div></div>
+    <dl class="quiet"><dt>Evidence</dt><dd>${esc(d.evidence || '')}</dd><dt>If wrong</dt><dd>${esc(d.ifWrong || '')}</dd>${d.unblocks ? `<dt>Unblocks</dt><dd>${esc(d.unblocks.join(', '))}</dd>` : ''}${notes.join('')}</dl>
+    ${choices}
+    <div class="actions">${primary}${proto && d.prototyped ? '' : `<button class="btn" data-ui="correct">${ui.correct ? 'Hide alternatives' : 'Correct'} <kbd>C</kbd></button>`}</div>
+    <div class="more">${more.join('')}<span class="nav"><button data-ui="prev" aria-label="Previous card">←</button><button data-ui="next" aria-label="Next card">→</button></span></div>
+  </article>`;
+}
+
+function submitHtml(r) {
+  const cards = r.cards.map((id) => S.decisions[id]);
+  const missing = cards.filter((d) => d.status === 'briefed' && !d.ready);
+  const f = S.floors[S.cur];
+  const facts = S.order.map((id) => S.decisions[id]).filter((d) => d.floor === f.id && d.status === 'fact');
+  return `<article class="card" id="card">
+    <div class="kicker">Round ${r.n} · submit</div>
+    <h2 class="q">${missing.length ? `${missing.length} card${missing.length > 1 ? 's' : ''} still need${missing.length > 1 ? '' : 's'} you` : 'Ready to lock this round'}</h2>
+    <ul class="summary">${cards.map((d, i) => {
+      const a = d.ready ? `<span class="a">${esc(plain(d.options[d.choice]))}</span>` : d.status === 'tentative' ? `<span class="a">${esc(plain(d.options[d.choice]))} <span class="chip tentative">tentative</span></span>` : '<span class="a need">needs you</span>';
+      return `<li data-ui="go:${i}"><span class="cid">${esc(d.id)}</span><span style="min-width:0">${esc(d.q)}</span>${a}</li>`;
+    }).join('')}</ul>
+    ${facts.length ? `<div class="happened"><div class="kicker">Answered by research, without asking you</div><ul class="changes">${facts.map((d) => `<li><b>${esc(d.id)}</b> ${esc(d.answer)}</li>`).join('')}</ul></div>` : ''}
+    <p class="small muted">Tentative cards you leave alone are accepted. Submitting reconciles the round: moot tickets close, new fog is noted on later floors, the next frontier is worked out.</p>
+    <div class="actions"><button class="btn primary big" data-act="${A({ type: 'SUBMIT_ROUND' })}">Submit round <kbd>↵</kbd></button></div>
+    <div class="more"><span class="small muted">Back to the cards</span><span class="nav"><button data-ui="prev" aria-label="Previous card">←</button></span></div>
+  </article>`;
+}
+
+function stageHtml(st) {
+  const happened = !S.last.refused && S.last.changes.length && S.last.label !== 'Start'
+    ? `<div class="happened"><div class="kicker">What just happened · ${esc(S.last.label)}</div>${changesHtml()}</div>` : '';
+  if (st.start) {
+    const w = ui.tour && WALKS[ui.tour.i];
+    if (w) return `<article class="card" id="card"><div class="kicker">Tour · ${esc(w.name)}</div><h2 class="q">${esc(w.text)}</h2><p class="lead">${w.steps.length} steps. Press <b>Next</b> at the bottom, or Enter. You can still click anything on the cards yourself.</p></article>`;
+    const E = Surveyor.EFFORTS;
+    return `<article class="card" id="card"><div class="kicker">Tallybook · an invoicing app for freelancers</div>
+      <h2 class="q">What should surveyor plan?</h2>
+      <p class="lead">Surveyor sizes the work first. Small work it just builds; medium gets one round of cards; large gets floors.</p>
+      <div class="efforts">${['small', 'medium', 'large'].map((k) => `<button class="effort" data-act="${A({ type: 'SIZE', effort: k })}"><span class="sz">${k}</span><span>${esc(E[k].title)}</span></button>`).join('')}</div>
+      <div class="kicker" style="margin-bottom:8px">Or take a guided tour</div>
+      <div class="tourlist">${WALKS.map((w, i) => `<button class="pill" data-ui="tour:${i}">${esc(w.name)}</button>`).join('')}</div>
+    </article>`;
+  }
+  const floors = st.floors ? `<div class="floors-mini">${S.floors.map((f, i) => `<div><b>${i}</b> ${esc(f.name)}${f.fog.length ? `<div class="fog">fog: ${esc(f.fog.join('; '))}</div>` : ''}</div>`).join('')}</div>` : '';
+  const primary = st.primary
+    ? (ui.tour ? '<p class="small muted">Press <b>Next</b> below to continue the tour.</p>' : `<button class="btn primary big" data-act="${A(st.primary.a)}">${esc(st.primary.label)} <kbd>↵</kbd></button>`)
+    : '';
+  const drawer = st.drawer ? `<button class="link" data-ui="drawer:${st.drawer}">Open the ${st.drawer === 'map' ? 'map' : 'tickets'}</button>` : '';
+  return `<article class="card" id="card"><div class="kicker">${esc(st.kicker)}</div>
+    <h2 class="q">${esc(st.title)}</h2>
+    ${st.lead ? `<p class="lead">${esc(st.lead)}</p>` : ''}
+    ${st.finding ? `<div class="finding"><div class="kicker" style="color:var(--warn)">Intake finding</div>${esc(st.finding)}</div>` : ''}
+    ${floors}${happened}
+    <div class="actions">${primary}${drawer}<button class="link" data-ui="sheet:actions">Other actions…</button></div>
+  </article>`;
+}
+
+function renderGuide() {
+  const g = $('guide');
+  if (!ui.tour) { g.hidden = true; return; }
+  const w = WALKS[ui.tour.i], k = ui.tour.step;
+  g.hidden = false;
+  if (k >= w.steps.length) {
+    g.innerHTML = `<div class="gt"><small>Tour · ${esc(w.name)}</small><span class="lbl">Finished. Keep going on your own.</span></div><button class="next" data-ui="tour:${ui.tour.i}">Restart</button><button class="gx" data-ui="tourend" aria-label="End tour">×</button>`;
+    return;
+  }
+  const label = w.steps[k][0], bad = label.startsWith('✗');
+  g.innerHTML = `<div class="gt"><small>Tour · ${esc(w.name)} · step ${k + 1} of ${w.steps.length}</small><span class="lbl">${esc(bad ? label.slice(1).trim() : label)}${bad ? '<span class="exp">should be refused</span>' : ''}</span></div><button class="next" data-ui="tournext">Next →</button><button class="gx" data-ui="tourend" aria-label="End tour">×</button>`;
+}
+
+function renderDock() {
+  const rw = S.ticketOrder.some((id) => S.tickets[id].status === 'rework');
+  const fd = S.findings.some((x) => !x.resolved);
+  const b = (k, label, n, flag) => `<button class="${ui.drawer === k ? 'on' : ''}" data-ui="drawer:${k}">${label}${n ? ` <span class="n">${n}</span>` : ''}${flag ? '<span class="flag"></span>' : ''}</button>`;
+  $('dock').innerHTML = b('map', 'Map', S.floors.length, fd) + b('tickets', 'Tickets', S.ticketOrder.length, rw) + b('trace', 'bd trace', S.trace.length, false);
+}
+
+// ---------------------------------------------------------------- panels
+function renderPanels() {
+  $('scrim').classList.toggle('on', !!(ui.sheet || ui.drawer));
+  const sh = $('sheet'), dr = $('drawer');
+  sh.classList.toggle('open', !!ui.sheet); dr.classList.toggle('open', !!ui.drawer);
+  if (ui.sheet) {
+    const body = $('sheet-b'), top = body.scrollTop;
+    const T = { cost: ['Cost so far', costHtml], tours: ['Guided tours', toursHtml], actions: ['Every action', actionsHtml] }[ui.sheet];
+    $('sheet-h').textContent = T[0]; body.innerHTML = T[1]();
+    body.scrollTop = top;
+  }
+  if (ui.drawer) {
+    const body = $('drawer-b'), top = body.scrollTop;
+    $('drawer-tabs').innerHTML = [['map', 'Map'], ['tickets', 'Tickets'], ['trace', 'bd trace']].map(([k, l]) => `<button class="pill ${ui.drawer === k ? 'on' : ''}" data-ui="drawer:${k}">${l}</button>`).join('');
+    body.innerHTML = ui.drawer === 'map' ? mapHtml() : ui.drawer === 'tickets' ? ticketsHtml() : traceHtml();
+    body.scrollTop = ui.drawer === 'trace' ? 1e9 : top;
+  }
+}
+const fold = (k, title, inner) => `<details class="fold" data-k="${k}" ${ui.open.has(k) ? 'open' : ''}><summary>${title}</summary>${inner}</details>`;
+
+function costHtml() {
+  const t = Surveyor.totals(S);
+  const tok = tokens(t.sv), wtok = tokens(t.wf), hasWf = S.baseline.length > 0;
+  const pair = (k, a, b, av, bv, unit) => {
+    const m = Math.max(av, bv, 1e-9);
+    return `<div class="row"><span class="k">${k}</span><span></span>
+      <span>surveyor</span><span>${a}</span><div class="bar sv"><i style="width:${(av / m * 100).toFixed(1)}%"></i></div>
+      <span class="muted">wayfinder, same decisions</span><span class="muted">${hasWf ? b : '—'}</span><div class="bar wf"><i style="width:${hasWf ? (bv / m * 100).toFixed(1) : 0}%"></i></div></div>`;
+  };
+  const models = Object.entries(t.byModel).map(([m, c]) => `<tr><td>${esc(Surveyor.PRICES[m].label)}</td><td class="n">${usd(c)}</td></tr>`).join('');
+  const steps = Object.entries(t.byStep).map(([k, c]) => `<tr><td>${esc(k)}</td><td class="n">${usd(c)}</td></tr>`).join('');
+  const rows = S.ledger.map((e) => `<tr><td>${esc(e.step)}</td><td>${esc(e.who)}<div class="muted">${esc(e.note || '')}</div></td><td>${esc(Surveyor.PRICES[e.model].label)}</td><td class="n">${fmt(e.cacheRead)}</td><td class="n">${fmt(e.cacheWrite)}</td><td class="n">${fmt(e.output)}</td><td class="n">${usd(Surveyor.price(e))}</td></tr>`).join('');
+  const wrows = S.baseline.map((e) => `<tr><td>${esc(e.step)}</td><td>${esc(e.note)}</td><td class="n">${fmt(e.cacheRead)}</td><td class="n">${fmt(e.cacheWrite)}</td><td class="n">${fmt(e.output)}</td><td class="n">${usd(Surveyor.price(e))}</td><td class="n">${e.minutes.toFixed(1)}</td></tr>`).join('');
+  const hrows = S.human.map((h) => `<tr><td>${esc(h.step)}</td><td>${esc(h.note)}</td><td class="n">${h.minutes.toFixed(2)}</td></tr>`).join('');
+  const roles = [['main', 'Main session and dives'], ['brief', 'Briefing, prototype and intake'], ['research', 'Research and explore']];
+  const st = S.stats;
+  return `<div class="cmp">
+      ${pair('Dollars', usd(t.sv.cost), usd(t.wf.cost), t.sv.cost, t.wf.cost)}
+      ${pair('Your minutes', t.humanMin.toFixed(1) + ' min', t.wfMin.toFixed(1) + ' min', t.humanMin, t.wfMin)}
+      ${pair('Tokens', fmt(tok), fmt(wtok), tok, wtok)}
+    </div>
+    <p class="stats">${hasWf ? `wayfinder estimate: ${S.baseline.length} session${S.baseline.length > 1 ? 's' : ''} (one per decision, plus to-spec and to-tickets). ` : 'The wayfinder estimate starts once decisions are made. '}Minutes per locked decision: ${t.locked ? t.perDecision.toFixed(1) : '—'} vs ${t.wfPerDecision ? t.wfPerDecision.toFixed(1) : '—'}. ${t.locked} locked · ${t.facts} facts · ${st.accepted} accepted / ${st.corrected} corrected · ${st.superseded} superseded · ${st.reworked} reworked · ${st.cards} cards.</p>
+    <h3>Main session ${S.main.session || '—'} context</h3>
+    <div class="small muted">${fmt(S.main.ctx)} tokens, peak ${fmt(S.main.peak)}. Gauge is against 200k, where long sessions start to degrade.</div>
+    <div class="gauge"><i style="width:${Math.min(100, S.main.ctx / 200000 * 100).toFixed(1)}%"></i></div>
+    <h3>Models</h3>
+    ${roles.map(([r, l]) => `<div class="mrow"><span>${l}</span><select data-model="${r}" aria-label="${esc(l)} model">${Surveyor.MODELS.map((m) => `<option value="${m}" ${S.settings[r] === m ? 'selected' : ''}>${esc(Surveyor.PRICES[m].label)}</option>`).join('')}</select></div>`).join('')}
+    <p class="small muted">A change prices actions from then on. The wayfinder estimate always uses the main-session model.</p>
+    ${fold('bymodel', 'By model and by step', `<div class="grid2"><table>${models || '<tr><td class="muted">nothing yet</td></tr>'}</table><table>${steps || '<tr><td class="muted">nothing yet</td></tr>'}</table></div>`)}
+    ${fold('ledger', `Ledger: every model run (${S.ledger.length})`, `<div class="scroll"><table><thead><tr><th>step</th><th>who</th><th>model</th><th class="n">cache read</th><th class="n">cache write</th><th class="n">out</th><th class="n">cost</th></tr></thead><tbody>${rows}</tbody></table></div>`)}
+    ${fold('wf', `wayfinder estimate, line by line (${S.baseline.length})`, `<div class="scroll"><table><thead><tr><th>step</th><th>session</th><th class="n">read</th><th class="n">write</th><th class="n">out</th><th class="n">cost</th><th class="n">min</th></tr></thead><tbody>${wrows}</tbody></table></div>`)}
+    ${fold('human', `Your minutes, line by line (${S.human.length})`, `<div class="scroll"><table><tbody>${hrows || '<tr><td class="muted">nothing yet</td></tr>'}</tbody></table></div>`)}
+    ${fold('assume', 'Cost model assumptions', assumptionsHtml())}`;
+}
+
+function assumptionsHtml() {
+  const p = Surveyor.PRICES, K = Surveyor.K, P = Surveyor.P, H = Surveyor.H;
+  return `<p class="small">Prices are Anthropic API list prices per million tokens (claude-api skill, cached 2026-11-03). Cache writes cost ${Surveyor.CACHE_WRITE}× input (5-minute TTL). Haiku 5.5's cache-read price is assumed at 0.1× input. Output figures include thinking. On a Claude subscription these dollars are API-equivalent, not a bill.</p>
+    <div class="scroll"><table><thead><tr><th>model</th><th class="n">input</th><th class="n">cache write</th><th class="n">cache read</th><th class="n">output</th></tr></thead>
+    ${Object.values(p).map((m) => `<tr><td>${esc(m.label)}</td><td class="n">$${m.in}</td><td class="n">$${(m.in * Surveyor.CACHE_WRITE).toFixed(3)}</td><td class="n">$${m.read}</td><td class="n">$${m.out}</td></tr>`).join('')}</table></div>
+    <p class="small">Every agent run starts with a fresh context; each call re-reads everything before it (cache reads) and adds its tool results and output (cache writes, plus output). The main session keeps one growing context per floor; anything said inline stays in it. Claude Code's ${fmt(K.SYS)}-token system prompt is always already cached.</p>
+    <div class="scroll"><table><thead><tr><th>run</th><th class="n">start</th><th class="n">calls</th><th class="n">tool/call</th><th class="n">out/call</th><th class="n">final</th></tr></thead>
+    ${Object.entries(P).map(([k, v]) => `<tr><td>${esc(k)}${v.why ? `<div class="muted">${esc(v.why)}</div>` : ''}</td><td class="n">${fmt(v.start)}</td><td class="n">${v.turns}</td><td class="n">${fmt(v.toolIn)}</td><td class="n">${fmt(v.out)}</td><td class="n">${fmt(v.finalOut)}</td></tr>`).join('')}</table></div>
+    <p class="small muted">Human minutes: ${esc(Object.entries(H).map(([k, v]) => `${k} ${v}`).join(' · '))}</p>
+    <p class="small muted">wayfinder baseline: one fresh session per decision ticket (${H.wfQuestionsPerTicket} questions × ${H.wfQuestion} min, or ${H.wfFact} min for a fact), plus a to-spec and a to-tickets session per floor. All estimates, to be calibrated against real runs.</p>`;
+}
+
+function toursHtml() {
+  return WALKS.map((w, i) => `<div class="tk"><div class="fh">${esc(w.name)} <span class="chip">${w.steps.length} steps</span>${ui.tour && ui.tour.i === i ? '<span class="chip open">running</span>' : ''}</div><p class="small muted" style="margin:6px 0 10px">${esc(w.text)}</p><button class="btn" data-ui="tour:${i}">${ui.tour && ui.tour.i === i ? 'Restart' : 'Start'} this tour</button></div>`).join('')
+    + (ui.tour ? '<button class="link" data-ui="tourend">End the tour and play freely</button>' : '');
+}
+
+function actionsHtml() {
+  const b = (label, a) => `<button class="btn" data-act="${A(a)}">${esc(label)}</button>`;
+  const theme = document.documentElement.getAttribute('data-theme') || 'auto';
+  return `<p class="small muted" style="margin-top:0">Free play: every action is always here. Illegal ones are refused with a reason, which is part of what is being tested. Card actions live on the card; Supersede on the map; Revise on tickets.</p>
+    <h3>Size</h3><div class="grid2">${b('Size: small', { type: 'SIZE', effort: 'small' })}${b('Size: medium', { type: 'SIZE', effort: 'medium' })}${b('Size: large', { type: 'SIZE', effort: 'large' })}${b('Implement', { type: 'IMPLEMENT' })}</div>
+    <h3>Floor</h3><div class="grid2">${b('Chart next floor', { type: 'CHART' })}${b('Brief round', { type: 'BRIEF_ROUND' })}${b('Submit round', { type: 'SUBMIT_ROUND' })}${b('Write spec', { type: 'WRITE_SPEC' })}${b('Slice tickets', { type: 'SLICE_TICKETS' })}${b('Publish', { type: 'PUBLISH' })}${b('Agents build', { type: 'BUILD' })}${b('Intake', { type: 'INTAKE' })}</div>
+    <h3>Start over</h3><div class="grid2">${b('Reset the run', { type: 'RESET' })}</div>
+    <h3>Theme</h3><div class="tourlist">${['auto', 'light', 'dark'].map((k) => `<button class="pill ${theme === k ? 'on' : ''}" data-ui="theme:${k}">${k}</button>`).join('')}</div>
+    <h3>Keys</h3><p class="small muted">A accept · C correct (then 1–9) · D dive · T talk inline · P prototype · ← → cards · Enter the main step · N next tour step · Esc close</p>`;
+}
+
+function mapHtml() {
+  if (!S.floors.length) return `<p class="muted">${S.effort === 'small' ? 'Small work gets no map.' : 'No map yet. Size a medium or large effort.'}</p>`;
+  const fl = S.floors.map((f, i) => {
+    const decs = S.order.map((id) => S.decisions[id]).filter((d) => d.floor === f.id);
+    return `<div class="floor ${i === S.cur ? 'cur' : ''}"><div class="fh">${i}. ${esc(f.name)} <span class="chip ${esc(f.status)}">${esc(f.status)}</span></div>
+      ${decs.map((d) => {
+        const hot = S.findings.some((x) => !x.resolved && x.supersede.id === d.id);
+        return `<div class="dec"><span class="chip ${esc(d.status)}">${esc(d.status)}</span><span class="cid">${esc(d.id)}</span><span class="t">${esc(d.q)}${d.answer && d.status !== 'fact' ? ` <span class="muted">→ ${esc(plain(d.answer))}</span>` : ''}</span>${d.status === 'locked' ? `<button class="${hot ? 'btn' : 'link'}" data-act="${A({ type: 'SUPERSEDE', id: d.id })}">Supersede</button>` : ''}</div>`;
+      }).join('')}
+      ${f.fog.length ? `<div class="fog">Not yet specified: ${esc(f.fog.join('; '))}</div>` : ''}</div>`;
+  }).join('');
+  const finds = S.findings.map((x) => `<div class="finding"><div class="kicker" style="color:var(--warn)">Intake finding · ${x.resolved ? 'superseded' : 'proposes superseding ' + esc(x.supersede.id)}</div>${esc(x.text)}</div>`).join('');
+  const gl = S.glossary.length ? `<h3>Glossary</h3>${S.glossary.map((g) => `<p class="small">${esc(g)}</p>`).join('')}` : '';
+  return `<p class="small muted" style="margin-top:0">${esc(S.title)}. Floors stack upward; only the current one is charted in detail.</p><div class="floor-list">${fl}</div>${finds ? '<h3>Findings</h3>' + finds : ''}${gl}`;
+}
+
+function ticketsHtml() {
+  if (!S.ticketOrder.length) return '<p class="muted">No build tickets yet. They are sliced from the floor spec.</p>';
+  return S.ticketOrder.map((id) => {
+    const t = S.tickets[id]; const c = Surveyor.readiness(S, t);
+    return `<div class="tk ${t.status === 'rework' ? 'rw' : ''}"><div class="fh"><span class="cid">${esc(t.id)}</span> ${esc(t.title)}</div>
+      <div style="margin-top:4px"><span class="chip ${esc(t.status)}">${esc(t.status)}</span> ${c.ok ? '<span class="chip ok">ready check ✓</span>' : '<span class="chip fail">ready check ✗</span>'}</div>
+      <dl><dt>acceptance</dt><dd>${esc(t.ac)}</dd><dt>rests on</dt><dd>${t.restsOn.map((r) => `${esc(r)} <span class="chip ${S.decisions[r] ? esc(S.decisions[r].status) : ''}">${S.decisions[r] ? esc(S.decisions[r].status) : '?'}</span>`).join(' ')}</dd>
+      <dt>blockers</dt><dd>${esc(t.blockers.join(', ') || 'none')}</dd>${c.ok ? '' : `<dt>fails</dt><dd>${esc(c.reasons.join('; '))}</dd>`}</dl>
+      ${t.status === 'rework' ? `<div style="margin-top:8px"><button class="btn" data-act="${A({ type: 'REVISE', id: t.id })}">Revise on the new decision</button></div>` : ''}</div>`;
+  }).join('');
+}
+
+function traceHtml() {
+  return `<p class="small muted" style="margin-top:0">The <code>bd</code> commands surveyor would run.</p><pre class="trace">${esc(S.trace.join('\n') || '# nothing yet')}</pre>`;
+}
+
+// ---------------------------------------------------------------- events
+document.addEventListener('click', (e) => {
+  const el = e.target.closest('[data-act],[data-ui]');
+  if (!el) return;
+  if (el.dataset.act) { act(JSON.parse(el.dataset.act), { advance: el.dataset.adv === '1' }); return; }
+  const [cmd, arg] = el.dataset.ui.split(':');
+  if (cmd === 'go') go(+arg);
+  else if (cmd === 'prev') go(ui.focus - 1);
+  else if (cmd === 'next') go(ui.focus + 1);
+  else if (cmd === 'correct') { ui.correct = !ui.correct; render(); }
+  else if (cmd === 'sheet') { ui.sheet = ui.sheet === arg ? null : arg; ui.drawer = null; render(); }
+  else if (cmd === 'drawer') { ui.drawer = arg; ui.sheet = null; render(); }
+  else if (cmd === 'close') { ui.sheet = null; ui.drawer = null; render(); }
+  else if (cmd === 'tour') startTour(+arg);
+  else if (cmd === 'tournext') tourNext();
+  else if (cmd === 'tourend') { ui.tour = null; render(); }
+  else if (cmd === 'dismiss') { ui.dismissed = true; render(); }
+  else if (cmd === 'theme') { if (arg === 'auto') document.documentElement.removeAttribute('data-theme'); else document.documentElement.setAttribute('data-theme', arg); render(); }
+});
+document.addEventListener('change', (e) => {
+  const r = e.target.dataset && e.target.dataset.model;
+  if (r) act({ type: 'SET_MODEL', role: r, model: e.target.value });
+});
+document.addEventListener('toggle', (e) => {
+  const k = e.target.dataset && e.target.dataset.k;
+  if (k) { if (e.target.open) ui.open.add(k); else ui.open.delete(k); }
+}, true);
+document.addEventListener('keydown', (e) => {
+  if (e.metaKey || e.ctrlKey || e.altKey) return;
+  const tag = e.target.tagName;
+  if (tag === 'SELECT' || tag === 'INPUT' || tag === 'TEXTAREA') return;
+  if (e.key === 'Escape') { if (ui.sheet || ui.drawer) { ui.sheet = null; ui.drawer = null; render(); } return; }
+  if (ui.sheet || ui.drawer) return;
+  const r = S.round, inRound = r && r.open;
+  const d = inRound && ui.focus < r.cards.length ? S.decisions[r.cards[ui.focus]] : null;
+  const k = e.key.toLowerCase();
+  if (e.key === 'Enter') {
+    if (tag === 'BUTTON' || tag === 'SUMMARY') return;
+    e.preventDefault();
+    if (ui.tour && ui.tour.step < WALKS[ui.tour.i].steps.length) tourNext();
+    else if (inRound && !d) act({ type: 'SUBMIT_ROUND' });
+    else if (!inRound) { const st = stage(); if (st.primary) act(st.primary.a); }
+    return;
+  }
+  if (k === 'n' && ui.tour) { tourNext(); return; }
+  if (inRound && e.key === 'ArrowRight') { go(ui.focus + 1); return; }
+  if (inRound && e.key === 'ArrowLeft') { go(ui.focus - 1); return; }
+  if (!d) return;
+  if (k === 'a') act({ type: 'ANSWER', id: d.id, choice: d.rec }, { advance: true });
+  else if (k === 'c') { ui.correct = !ui.correct; render(); }
+  else if (k === 'd') act({ type: 'DIVE', id: d.id });
+  else if (k === 't') act({ type: 'DISCUSS_INLINE', id: d.id });
+  else if (k === 'p' && d.kind === 'prototype') act({ type: 'RUN_PROTOTYPE', id: d.id });
+  else if (/^[1-9]$/.test(k) && (ui.correct || (d.kind === 'prototype' && d.prototyped)) && +k <= d.options.length) act({ type: 'ANSWER', id: d.id, choice: +k - 1 }, { advance: true });
+});
+// swipe between cards
+let sw = null;
+$('slot').addEventListener('pointerdown', (e) => { sw = { x: e.clientX, y: e.clientY }; });
+$('slot').addEventListener('pointerup', (e) => {
+  if (!sw || !(S.round && S.round.open)) { sw = null; return; }
+  const dx = e.clientX - sw.x, dy = e.clientY - sw.y; sw = null;
+  if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.5) go(ui.focus + (dx < 0 ? 1 : -1));
+});
+
+render();
+</script>
+</body>
+</html>
