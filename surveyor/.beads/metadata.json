@@ -2,6 +2,6 @@
   "database": "dolt",
   "backend": "dolt",
   "dolt_mode": "embedded",
-  "dolt_database": "aic",
-  "project_id": "a621b67f-0de7-4a8d-88c9-83ce6f93e960"
+  "dolt_database": "fm",
+  "project_id": "f6202a0c-3ac1-4d25-b59e-c7641067c0e7"
 }

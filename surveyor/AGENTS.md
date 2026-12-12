@@ -51,15 +51,23 @@ cp -rf source dest          # NOT: cp -r source dest
 
 This repository opts in to the **team-maintainer** profile below. When a piece of work is finished, the agent does all of this without asking:
 
-1. **Sync beads into git.** From `surveyor/`, close or update the issues you worked on, then run `bd export -o .beads/issues.jsonl` so the export matches the database.
-2. **Commit** the code and `surveyor/.beads/issues.jsonl` together, on the working branch, never directly on `main`.
+1. **Sync beads.** From `surveyor/`, close or update the issues you worked on, then run `bd dolt pull` and `bd dolt push`.
+2. **Commit** the code on the working branch, never directly on `main`.
 3. **Push** the working branch: `git push origin <branch>`.
 4. **Merge into `main`** with `git merge --no-ff <branch> -m "Merge branch '<branch>': <one-line summary>"` and push `main`. If `main` is checked out in another worktree, run `git fetch origin`, make the merge on a detached `origin/main`, then `git push origin HEAD:main`.
 5. **Check:** `git ls-remote origin main <branch>` shows both heads, and `git status` is clean.
 
 Stop and report instead of forcing:
 - If the merge conflicts or a push is rejected, report it. Never `--force`, and never rewrite pushed history.
-- **Don't use `bd dolt push`, and don't add a Dolt remote pointing at this repo's origin.** Its `refs/dolt/data` holds featuremap's beads database, which has an unrelated history. `bd dolt push --force` would erase featuremap's issues, and `bd bootstrap` would erase surveyor's. The JSONL export is how surveyor's issues are published until surveyor has a Dolt remote of its own.
+- Never `bd dolt push --force`, `bd init --discard-remote` or `bd init --reinit-local`: they would erase the shared database on origin.
+
+## One beads database, shared with featuremap
+
+The whole AI-Cookbook repo shares one beads database, synced through `refs/dolt/data` on origin. It holds surveyor's issues (prefix `sv`) and featuremap's (prefix `fm`), so every surveyor command filters by label:
+
+- **List and pick work:** `bd list -l project:surveyor`, `bd ready -l project:surveyor`. Without the label you also get featuremap's issues.
+- **New issues:** create them under the epic, `bd create "<title>" --parent sv-pqg`. The child inherits `project:surveyor` and gets an `sv-pqg.N` id. A top-level issue needs `--id sv-<name> -l project:surveyor`; without `--id` it gets an `fm-` id. If you pass `--no-inherit-labels`, add `-l project:surveyor` yourself.
+- **Fresh clone:** from `surveyor/`, run `bd bootstrap`. It clones the shared database from origin.
 
 <!-- BEGIN BEADS INTEGRATION v:1 profile:minimal hash:970c3bf2 -->
 ## Beads Issue Tracker
