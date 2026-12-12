@@ -1,6 +1,8 @@
 # Research: usage-flow notation (Arazzo-inspired)
 
-Arazzo 1.1 read for its call-order model, and a proposed lightweight notation for the feature map's **usage flow** section. Researched 2026-12-12 (beads fm-188.4, a decision: the recommendation below needs the user's sign-off).
+Arazzo 1.1 read for its call-order model, and a proposed lightweight notation for the feature map's **usage flow** section. Researched 2026-12-12 (beads fm-188.4).
+
+**Decided 2026-12-12 (user):** adopt Arazzo-lite (section 4). The user added one requirement: **a visual presentation must be buildable from the notation**. Section 4 shows how a flow renders; the renderer itself is a follow-up bead.
 
 **Source key.** `[spec]` means read this session, verbatim, in the Arazzo 1.1.0 spec (https://spec.openapis.org/arazzo/v1.1.0.html, dated 17 May 2026). `[spec-summary]` means the same page, but only its tail (runtime-expression section 5.9, Request Body, Payload Replacement, Selector, Appendix A) was read as a model-made summary, so treat it as unconfirmed against the raw text. `[memory]` means not checked this session. `[proposal]` is our design, not something a source says.
 
@@ -133,6 +135,7 @@ steps:
 
   - id: share
     call: POST /api/notes/{id}/shares
+    service: notes                   # optional: which service receives the call (default: the feature's own)
     code: src/notes/ShareController.java#ShareController.share
     with:
       path.id: $steps.create.outputs.noteId
@@ -161,6 +164,7 @@ Event-driven steps use `send:` or `receive:` with a channel (e.g. `receive: note
 | `outputs` | `outputs` |
 | `depends_on` | `dependsOn` |
 | `steps[].id` | `stepId` |
+| `service` | the `sourceDescriptions` entry the operation belongs to |
 | `call: METHOD /path` | `operationPath: '{$sourceDescriptions.<api>.url}#/paths/<escaped path>/<method>'` |
 | `op: name` | `operationId` |
 | `flow: other` (in a step) | `workflowId` |
@@ -170,6 +174,55 @@ Event-driven steps use `send:` or `receive:` with a channel (e.g. `receive: note
 | `expect` (string, or `{type, context, condition}`) | `successCriteria` |
 | `on_success` / `on_failure` (`when`, `end`, `goto`, `retry`) | `onSuccess` / `onFailure` (`criteria`, `type`, `stepId`, `retryAfter`, `retryLimit`) |
 | `code`, `evidence`, `consumers`, `requires`, `checked` | `x-featuremap-*` extensions |
+
+### Visual presentation
+
+A flow is data, so its picture is **generated, never hand-drawn**. The YAML stays the one home for the fact, and the diagram is a render of it, rebuilt whenever the flow changes. The default view is a Mermaid `sequenceDiagram`, because it renders on GitHub, in most Markdown viewers and in any HTML page, and Mermaid is already the map's diagram format (`AGENTS.md`).
+
+| Flow element | Rendered as |
+|---|---|
+| `consumers` | the left-hand actor (the first consumer, or one lane per consumer if they drive different steps) |
+| `service` (default: the feature's own service) | one participant lane per service |
+| step `call:` / `op:` | a request arrow `->>` labelled `id · METHOD path` |
+| `with` values taken from `$steps.X.outputs.Y` | on the arrow as `field ← X.Y`, which makes the data hand-off visible. Constants and `$inputs` are left off to keep labels short |
+| `expect` + `outputs` | the reply arrow `-->>` labelled with the expected status and the named outputs |
+| `on_failure` / `on_success` with `when` | `alt` / `else` blocks; `retry` reads `retry ≤limit after Ns`, `goto` reads `→ step` |
+| `send:` / `receive:` | async arrows `-)` |
+| step `flow:` (sub-flow) | a note `↪ flow <id>` linking to that flow's diagram |
+| `evidence` | a coloured band per step (`rect`) **and** a text tag (`[Verified]`), so it reads without colour too: Verified green, Traced blue, Inferred amber, Unknown grey |
+
+The example flow renders as:
+
+```mermaid
+sequenceDiagram
+    actor C as web app
+    participant A as auth
+    participant N as notes
+    rect rgb(220, 245, 220)
+    C->>A: login · POST /api/auth/login [Verified]
+    A-->>C: 200 · token
+    end
+    rect rgb(220, 232, 250)
+    C->>N: create · POST /api/notes (Authorization ← login.token) [Traced]
+    N-->>C: 201 · noteId
+    end
+    rect rgb(252, 238, 210)
+    C->>N: share · POST /api/notes/{id}/shares (id ← create.noteId) [Inferred]
+    alt 204
+        N-->>C: 204 shared
+    else 404
+        N-->>C: end · recipient does not exist
+    else 409
+        N-->>C: retry ≤3 after 1s
+    end
+    end
+```
+
+Here `login` gets lane `auth` from a `service: auth` that the YAML above leaves out for brevity. The renderer needs only the fields above. Two more views come from the same data, for the map index rather than one feature:
+- a **flow graph** (Mermaid `flowchart`) of flows linked by `depends_on`, sub-flow steps and `requires`;
+- a **coverage view** that colours each flow by its weakest step's evidence.
+
+A slide deck or HTML page is then a layout of these Mermaid blocks plus the prose above each flow, not a new source of facts.
 
 ### Checks this enables
 
@@ -199,7 +252,7 @@ Make it a later command, not part of v1. It pays off only when the target has an
 
 1. **Overlap with pstack's "Driving it with" section.** For an API-only product, Driving becomes HTTP calls too. Proposal: Driving stays the harness recipe and the proof (user POV, harness commands). The usage flow is the integrator's contract (what feeds what). Driving bullets may name a flow step id instead of repeating it. Confirm when writing templates (fm-xl0.2).
 2. **Shorthand `inputs` vs JSON Schema.** Is `name: type required` enough, or do we allow an inline JSON Schema when an input has an enum or format?
-3. **Mermaid.** Should flows with branches also get a `sequenceDiagram`? That would be a second home for the same fact. Proposal: no hand-written diagram; generate one at render time if ever needed.
+3. ~~**Mermaid.**~~ Resolved: diagrams are generated from the YAML (see Visual presentation). Still open: whether generated diagrams are committed next to the YAML, so they show on GitHub, or built only at render time. Committing them means the drift check must flag a diagram older than its flow.
 4. **Fenced block vs sidecar file.** A fenced `yaml` block keeps one home per feature. A `<feature>.flow.yaml` sidecar is easier for tools to read. Decide in fm-xl0.1 with the rest of the layout.
 5. **Confirm the 1.0 → 1.1 diff and the tooling claims** before any export work starts.
 
