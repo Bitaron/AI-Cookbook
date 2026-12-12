@@ -47,6 +47,20 @@ cp -rf source dest          # NOT: cp -r source dest
 - `apt-get` - use `-y` flag
 - `brew` - use `HOMEBREW_NO_AUTO_UPDATE=1` env var
 
+## Close every session: merge, push and sync (code and beads)
+
+This repository opts in to the **team-maintainer** profile below. When a piece of work is finished, the agent does all of this without asking:
+
+1. **Sync beads into git.** From `surveyor/`, close or update the issues you worked on, then run `bd export -o .beads/issues.jsonl` so the export matches the database.
+2. **Commit** the code and `surveyor/.beads/issues.jsonl` together, on the working branch, never directly on `main`.
+3. **Push** the working branch: `git push origin <branch>`.
+4. **Merge into `main`** with `git merge --no-ff <branch> -m "Merge branch '<branch>': <one-line summary>"` and push `main`. If `main` is checked out in another worktree, run `git fetch origin`, make the merge on a detached `origin/main`, then `git push origin HEAD:main`.
+5. **Check:** `git ls-remote origin main <branch>` shows both heads, and `git status` is clean.
+
+Stop and report instead of forcing:
+- If the merge conflicts or a push is rejected, report it. Never `--force`, and never rewrite pushed history.
+- **Don't use `bd dolt push`, and don't add a Dolt remote pointing at this repo's origin.** Its `refs/dolt/data` holds featuremap's beads database, which has an unrelated history. `bd dolt push --force` would erase featuremap's issues, and `bd bootstrap` would erase surveyor's. The JSONL export is how surveyor's issues are published until surveyor has a Dolt remote of its own.
+
 <!-- BEGIN BEADS INTEGRATION v:1 profile:minimal hash:970c3bf2 -->
 ## Beads Issue Tracker
 
