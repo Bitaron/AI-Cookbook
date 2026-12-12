@@ -94,7 +94,7 @@ These are not mentioned in the spec, so check them before relying on them: Redoc
 
 ### Shape
 
-A fenced block tagged `yaml` whose first key is `flow:`. It sits in the feature's usage-flow section; the file and section location is decided by fm-xl0.1/fm-xl0.2. One or two prose sentences above it say what the flow achieves and for whom.
+A fenced block tagged `yaml` whose first key is `flow:`. It sits in the feature's usage-flow section; the file is the feature's `flows.md` ([../spec/map-layout.md](../spec/map-layout.md#feature-folders), fm-xl0.1) and the section comes from fm-xl0.2. One or two prose sentences above it say what the flow achieves and for whom.
 
 ```yaml
 flow: create-and-share-note          # workflowId
@@ -243,7 +243,7 @@ Make it a later command, not part of v1. It pays off only when the target has an
 
 ## 5. Answers to questions left by earlier research
 
-- **Should steps name their code anchor?** Yes: `code:` on every step, in the same anchor format fm-xl0.1 picks for the rest of the map (oaustegard open question).
+- **Should steps name their code anchor?** Yes: `code:` on every step, in the same anchor format as the rest of the map ([../spec/map-layout.md](../spec/map-layout.md#code-anchors), fm-xl0.1) (oaustegard open question).
 - **Per-step evidence?** Yes: `evidence:` on every step. A flow-level claim is no stronger than its weakest step.
 - **Constraints and invariants as success criteria?** Only those that can be observed in a response or message become `expect`. Invariants about stored state ("one active application per applicant") stay in the feature's list, because Arazzo criteria can see only the call, not the database.
 - **What is our compiler for call sequences?** The lint above is always required. Live verify of the flow is required for a `Verified` tag. Arazzo-tool execution is a bonus once export exists.
@@ -253,7 +253,7 @@ Make it a later command, not part of v1. It pays off only when the target has an
 1. **Overlap with pstack's "Driving it with" section.** For an API-only product, Driving becomes HTTP calls too. Proposal: Driving stays the harness recipe and the proof (user POV, harness commands). The usage flow is the integrator's contract (what feeds what). Driving bullets may name a flow step id instead of repeating it. Confirm when writing templates (fm-xl0.2).
 2. **Shorthand `inputs` vs JSON Schema.** Is `name: type required` enough, or do we allow an inline JSON Schema when an input has an enum or format?
 3. ~~**Mermaid.**~~ Resolved: diagrams are generated from the YAML (see Visual presentation). Generated diagrams are **committed** next to the YAML, and `render_flows.py --check` flags any diagram older than its flow (fm-2hr.7, see [../flow-renderer.md](../flow-renderer.md)).
-4. **Fenced block vs sidecar file.** A fenced `yaml` block keeps one home per feature. A `<feature>.flow.yaml` sidecar is easier for tools to read. Decide in fm-xl0.1 with the rest of the layout.
+4. **Fenced block vs sidecar file.** A fenced `yaml` block keeps one home per feature. A `<feature>.flow.yaml` sidecar is easier for tools to read. Decided in fm-xl0.1: the fenced block, in the feature's `flows.md`.
 5. **Confirm the 1.0 → 1.1 diff and the tooling claims** before any export work starts.
 
 ---

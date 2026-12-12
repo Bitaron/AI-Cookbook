@@ -8,7 +8,7 @@ A Claude Code plugin (other agent harnesses later) that builds and maintains a *
 - **How is it used?** The order of calls, which inputs each step needs, and which earlier outputs feed it.
 - **What does it depend on?** Data that must exist first, and the other features and services it relies on.
 - **How does it work inside?** The code path from entry point to data and side effects, where to observe it, and where to fake its dependencies.
-- **How sure are we?** Every claim is marked *verified* (we ran it), *traced* (cited `file:line`), *inferred*, or *unknown*. Each entry records the commit it was last checked against, and what the code does is kept apart from what it was meant to do.
+- **How sure are we?** Every claim is marked *verified* (we ran it), *traced* (cites the code it comes from), *inferred*, or *unknown*. Each entry records the commit it was last checked against, and what the code does is kept apart from what it was meant to do.
 
 It is built for two situations:
 - **Legacy code,** where nobody is left to ask. It discovers features from every way into the system.
@@ -23,6 +23,8 @@ Planned skills:
 - `featuremap-maintain`: audit the map for drift.
 
 ## Background
+
+- [Map layout](docs/spec/map-layout.md) and [evidence model](docs/spec/evidence.md): the format spec, so far.
 
 - [Prior art](docs/research/prior-art.md): pstack's feature map, existing code-mapping plugins, DeepWiki and Code Wiki, and the Arazzo workflow spec.
 - [Refactoring and Working Effectively with Legacy Code](docs/research/books-refactoring-and-legacy-code.md): what the two books mean for the design.
