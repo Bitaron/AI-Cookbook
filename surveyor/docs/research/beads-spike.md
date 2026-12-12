@@ -2,6 +2,8 @@
 
 Ticket `sv-pqg.6`, run 2026-12-12 against `bd` 1.3.4 in a scratch repo (deleted afterwards). The throwaway map had one map epic, two floors (Foundation and Floor 2), five decisions, one build ticket, a round task with a human gate and one supersede.
 
+> Since `sv-pqg.5` (2026-12-12), beads is one tracker adapter among others: you supply the tracker. These findings are the beads adapter's rules.
+
 ## Verdict
 
 The mapping holds, with four corrections. None of them needs a beads change: each is a flag or a few extra calls surveyor makes itself.

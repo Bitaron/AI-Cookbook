@@ -66,7 +66,7 @@ For load-bearing floors, the page also shows a **structure outline**: types, sig
 2. **Sweep** rounds until the floor's frontier is empty.
 3. **Spec:** collapse the floor's decisions into a short spec in the floor epic (problem, user stories, implementation decisions, test seams), as `to-spec` does.
 4. **Tickets:** slice the spec into build tickets that pass the readiness check below, review the breakdown on one page (granularity, blockers, merge or split), then publish.
-5. **Build** happens outside surveyor, by agents pulling `bd ready`.
+5. **Build** happens outside surveyor, by agents pulling the build queue from your tracker.
 6. **Intake:** before charting the next floor, read the closed build tickets and the changed code, and write back what was learned: decisions the build proved wrong, new fog, glossary terms. Then chart the next floor.
 
 ## Ready-for-agent check
@@ -78,7 +78,7 @@ A build ticket is published only when it:
 - links the decision tickets it rests on, none of them still open;
 - uses the project's glossary terms, with no file paths, and code only where a prototype encoded a decision (a schema, a state machine, a type).
 
-Build tickets can also be exported to the team's tracker (GitHub, Linear or Jira) with one command.
+Build tickets live in whichever tracker you supplied, so the team's agents and people pull them from where they already work.
 
 ## Measuring it
 
@@ -90,30 +90,34 @@ Every round records:
 
 These are the numbers that say whether surveyor beats wayfinder.
 
-## Task tracking: beads
+## Task tracking: your issue tracker
 
-The map lives in [beads](https://github.com/gastownhall/beads) (`bd`), a git-backed issue tracker built for agents, instead of GitHub Issues or loose markdown. beads already has the needed parts (checked against `bd` 1.3.4 in [a spike](docs/research/beads-spike.md)). Every child is created with `--no-inherit-labels`, because `--parent` otherwise copies the parent's labels:
+surveyor does not own an issue tracker. You supply one when you chart a map: beads, GitHub Issues, Linear, Jira or another. surveyor reaches it through a small **tracker adapter**: one reference doc per tracker that turns each surveyor operation below into that tracker's commands or API calls. The skills only ever name the operations, never a tracker's commands.
 
-| surveyor concept | beads |
-|---|---|
-| Map | an epic labelled `survey:map`; destination and notes in its description |
-| Floor | a child epic of the map labelled `survey:floor`; exit criteria in `--acceptance`, spec in its description |
-| Floors above the current one | `bd dep <floor-n> --blocks <floor-n+1>`: a blocked epic hides all its children from `bd ready` until the lower floor closes (`bd defer` on an epic does not) |
-| Decision ticket | type `decision`, child of its floor, labelled `survey:grilling`, `survey:prototype`, `survey:research` or `survey:task`; `load-bearing` when it's a one-way door |
-| Tentative vs locked | label `tentative` until you accept or the round closes |
-| Build ticket | type `task` or `feature`, child of its floor, labelled `ready-for-agent`; decisions it rests on linked as dependencies |
-| Blocking | `bd dep <blocker> --blocks <blocked>` |
-| Frontier | `bd ready --parent <floor> --type decision --unassigned` |
-| Build queue | `bd ready --parent <floor> --label ready-for-agent --exclude-label needs-revision`, so builders never see decision tickets |
-| Claim | `bd ready --claim` (atomic), or `bd assign` |
-| Resolve | `bd close <id> --reason "<one-line decision>" --suggest-next`, with detail in `bd comment` |
-| Ticket surfaced by an answer | `--deps discovered-from:<id>` |
-| Changed decision | `bd supersede <old> --with <new>`, then surveyor rewires each `blocks` dependent (`bd dep list <old> --direction up`) onto the new decision and labels it `needs-revision`; beads alone leaves them pointing at the closed one |
-| Out of scope | close with the `out-of-scope` label and a reason |
-| Waiting for your answers in a sweep | a human `bd gate` that the browser's *Submit round* closes |
-| Dependency picture | `bd graph <map> --json` (precomputed layout) and `bd list --all --json` (one call, the whole map; empty fields are omitted) for the viewer |
+The map is stored in the tracker you chose, not as a copy in surveyor. If a tracker lacks a feature, the adapter falls back to what is shown in the last column.
 
-The fog (**Not yet specified**) stays prose in each floor epic's notes, as in wayfinder: it isn't sharp enough to be a ticket.
+| surveyor operation | what it must do | beads adapter ([spike](docs/research/beads-spike.md), `bd` 1.3.4) | fallback |
+|---|---|---|---|
+| Map | a parent item holding the destination and notes | an epic labelled `survey:map` | a labelled issue or project |
+| Floor | a child of the map with exit criteria and a spec | a child epic labelled `survey:floor`; exit criteria in `--acceptance` | a labelled child issue; exit criteria as a checklist in its body |
+| Floors above the current one | hidden from every queue until the lower floor closes | `bd dep <floor-n> --blocks <floor-n+1>` (a blocked epic hides its children; `bd defer` does not) | surveyor filters out any floor whose lower floor is still open |
+| Decision ticket | a child of its floor with a kind (`grilling`, `prototype`, `research`, `task`), plus `load-bearing` for a one-way door | type `decision`, labels `survey:<kind>` | issue labels |
+| Tentative vs locked | marked until you accept or the round closes | label `tentative` | label |
+| Build ticket | a child of its floor, marked `ready-for-agent`, linked to the decisions it rests on | type `task` or `feature`, decisions as dependencies | label, plus links in the body |
+| Blocking | A blocks B | `bd dep <A> --blocks <B>` | native "blocked by" links, or a list in the body |
+| Frontier | open, unblocked, unclaimed decisions on a floor | `bd ready --parent <floor> --type decision --unassigned` | surveyor computes it from the full map |
+| Build queue | unblocked build tickets that are not under revision | `bd ready --parent <floor> --label ready-for-agent --exclude-label needs-revision` | surveyor computes it from the full map |
+| Claim | take a ticket off the frontier | `bd ready --claim` (atomic) | assign to self |
+| Resolve | close with a one-line decision, details as a comment, list what it unblocked | `bd close <id> --reason "..." --suggest-next`, `bd comment` | close and comment; surveyor recomputes the frontier |
+| Ticket surfaced by an answer | records where it came from without blocking | `--deps discovered-from:<id>` | a "from #id" line in the body |
+| Changed decision | closes the old decision, points its dependents at the new one, marks them `needs-revision` | `bd supersede <old> --with <new>`, then surveyor moves each `blocks` dependent (`bd dep list <old> --direction up`) | close as superseded and relink by hand |
+| Out of scope | closed with a reason | `out-of-scope` label and a reason | the same |
+| Waiting for your answers in a sweep | the round's reconcile waits until *Submit round* | a human `bd gate` that the viewer resolves | surveyor's own round state file |
+| Whole map for the viewer | one read of every item, its fields and links | `bd list --all --json`, `bd graph <map> --json` | the adapter normalizes the tracker's export to the same JSON |
+
+Every adapter writes children without inheriting the parent's labels (in beads: `--no-inherit-labels`) and strips personal fields such as owner emails before anything leaves the machine.
+
+The fog (**Not yet specified**) stays prose in each floor's notes, as in wayfinder: it isn't sharp enough to be a ticket.
 
 ## Planned layout
 
@@ -124,6 +128,7 @@ surveyor/
   .claude-plugin/plugin.json
   skills/surveyor/SKILL.md        # /survey chart | sweep | dive | floor | view
   skills/surveyor/reference/      # one doc per mode, loaded on demand
+  skills/surveyor/trackers/       # one adapter doc per issue tracker (beads first)
   web/                            # the pages viewer: static HTML/JS + a node:http server (no deps)
   docs/research/                  # prior art
   install.sh, README.md, CLAUDE.md, VERSION
