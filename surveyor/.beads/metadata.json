@@ -1,7 +1,0 @@
-{
-  "database": "dolt",
-  "backend": "dolt",
-  "dolt_mode": "embedded",
-  "dolt_database": "aic",
-  "project_id": "a621b67f-0de7-4a8d-88c9-83ce6f93e960"
-}
