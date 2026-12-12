@@ -8,7 +8,7 @@ A Claude Code plugin (other agent harnesses later) that builds and maintains a *
 - **How is it used?** The order of calls, which inputs each step needs, and which earlier outputs feed it.
 - **What does it depend on?** Data that must exist first, and the other features and services it relies on.
 - **How does it work inside?** The code path from entry point to data and side effects, where to observe it, and where to fake its dependencies.
-- **How sure are we?** Every claim is marked *verified* (we ran it), *traced* (cites the code it comes from), *inferred*, or *unknown*. Each entry records the commit it was last checked against, and what the code does is kept apart from what it was meant to do.
+- **How sure are we?** Every claim is marked *verified* (we ran it), *traced* (cites the code it comes from), *inferred*, or *unknown*. Each entry records the commit it was last checked against, The source code is the source of truth: the map always describes what the code does and is updated to match it.
 
 It is built for two situations:
 - **Legacy code,** where nobody is left to ask. It discovers features from every way into the system.

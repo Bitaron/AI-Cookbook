@@ -10,7 +10,7 @@ featureMap is a skill/plugin (Claude Code first, other harnesses later) that bui
 - **Usage flow:** the order of calls, the inputs each step needs and which earlier outputs feed it, and success criteria. The model is OpenAPI's Arazzo workflow spec.
 - **Dependencies:** data that must exist first, and the other features and services it relies on.
 - **Technical deep dive:** the code path from entry point to handlers to data and side effects (an effect sketch), plus interception and pinch points, seams, config and flags.
-- **Evidence:** every claim is tagged Verified, Traced (cites a code anchor such as `path#Class.method`), Inferred, or Unknown. Each entry records the commit it was last checked against. Intended and actual behaviour are kept separate.
+- **Evidence:** every claim is tagged Verified, Traced (cites a code anchor such as `path#Class.method`), Inferred, or Unknown. Each entry records the commit it was last checked against. The source code is the source of truth: the map describes what the code does, is changed whenever the code changes, and never judges the code against docs or intent.
 
 It must work on **legacy** code, where we assume nobody is left to ask, and on **greenfield** code, where the map is kept current as features are added. Inspirations are pstack's feature map, Feathers's *Working Effectively with Legacy Code*, and Fowler's *Refactoring*.
 
@@ -31,6 +31,7 @@ It must work on **legacy** code, where we assume nobody is left to ask, and on *
 - **Write skills for agents.** Follow mattpocock `writing-for-agents`. A SKILL.md is read cold, mid-task, by an agent that has never seen the target repo.
 - **Keep the map in portable formats.** Map output is plain Markdown with YAML frontmatter and Mermaid diagrams, stored in the *target* repo (default `docs/feature-map/`), not under `.claude/`.
 - **Skills follow the Agent Skills format** so they port across harnesses. Only hooks get adapters for each harness.
+- **The target's source code is the map's source of truth.** The map is changed to match the code, never the reverse, and it never labels the code wrong. Docs, comments, tickets and people's answers are leads, not evidence. Details: `docs/spec/evidence.md`.
 - **featureMap never edits the target's product code.** It edits its own map, and files suggested refactorings as issues.
 - **Cite sources** in research notes, and mark which points were checked against a source and which come from memory.
 - **Finish every task by committing, merging and syncing code and beads.** No need to ask first. In order:
