@@ -2,7 +2,7 @@
 
 > **Status: design.** Nothing is implemented yet. This README is the proposal.
 
-Plan an effort too big for one Claude Code session and turn it into **build tickets an agent can pick up**. surveyor does the analysis, the research and, where talk can't settle a question, the prototypes. You read and answer decisions in a browser, not in the terminal.
+Plan an effort too big for one Claude Code session and turn it into **build tickets an agent can pick up**. surveyor does the analysis, the research and, where talk can't settle a question, the prototypes. You read and answer decisions on calm pages in a browser, not in the terminal.
 
 The job is to remove the planning bottleneck: the human time each decision costs. Agents can now build faster than people can plan for them (Steve Yegge on Gas Town; Matt Pocock's reason for writing wayfinder). surveyor is judged by how few minutes of your attention it needs per locked decision, and by how rarely its tickets need rework.
 
@@ -30,7 +30,7 @@ surveyor never blocks edits to product code. When the work is small, building it
 | Pain with wayfinder | surveyor |
 |---|---|
 | Every question costs a full answer, and "every question is three paragraphs long" (wayfinder FAQ). | **Assumption cards.** The agent reads the code and research and proposes each decision with its evidence, what goes wrong if it's wrong, and a confidence level. You approve the page and correct only the cards you disagree with. GSD reports ~2–4 corrections instead of ~15–20 questions with this pattern. |
-| Long explanations are hard to read in a terminal; diagrams are limited and there's no animation. | **Browser viewer.** Each card can open into a briefing page with diagrams, step-through animations and option cards. The terminal shows two lines per step. |
+| Long explanations are hard to read in a terminal; diagrams are limited and there's no animation. | **Pages in the browser.** Each round, the map, outline, spec, build tickets and intake is a page you read and answer in place. Any ticket opens a drawer with Diagram, Animation, Ask and Research. The terminal shows two lines per step. Cost appears only in a separate *Judge* view, used to decide whether surveyor is worth it. Prototype: [prototypes/surveyor-app](prototypes/surveyor-app/README.md). |
 | Working one ticket per session is slow. | **Sweep rounds.** Claude briefs the frontier in parallel and you answer one page of at most ~5–7 cards, then one pass reconciles: it catches conflicts, rewrites tickets the answers made moot, and opens the next round. |
 | A deep dive either needs a new session or buries the original question and wastes tokens. | **Dives.** A side session loads only that ticket and the decisions it depends on (to a set depth), then writes a short summary back. The main session reads only the summary. |
 | The whole project is one huge, foggy map. Charting 27 tickets up front goes stale (wayfinder FAQ). | **Floors.** Foundation first (the decisions that are expensive to change later), then one floor at a time. Only the current floor is charted in detail. |
@@ -92,26 +92,26 @@ These are the numbers that say whether surveyor beats wayfinder.
 
 ## Task tracking: beads
 
-The map lives in [beads](https://github.com/gastownhall/beads) (`bd`), a git-backed issue tracker built for agents, instead of GitHub Issues or loose markdown. beads already has the needed parts (all checked against `bd` 1.1.2):
+The map lives in [beads](https://github.com/gastownhall/beads) (`bd`), a git-backed issue tracker built for agents, instead of GitHub Issues or loose markdown. beads already has the needed parts (checked against `bd` 1.3.4 in [a spike](docs/research/beads-spike.md)). Every child is created with `--no-inherit-labels`, because `--parent` otherwise copies the parent's labels:
 
 | surveyor concept | beads |
 |---|---|
 | Map | an epic labelled `survey:map`; destination and notes in its description |
 | Floor | a child epic of the map labelled `survey:floor`; exit criteria in `--acceptance`, spec in its description |
-| Floors above the current one | `bd defer`, so they stay out of `bd ready` until their turn |
+| Floors above the current one | `bd dep <floor-n> --blocks <floor-n+1>`: a blocked epic hides all its children from `bd ready` until the lower floor closes (`bd defer` on an epic does not) |
 | Decision ticket | type `decision`, child of its floor, labelled `survey:grilling`, `survey:prototype`, `survey:research` or `survey:task`; `load-bearing` when it's a one-way door |
 | Tentative vs locked | label `tentative` until you accept or the round closes |
 | Build ticket | type `task` or `feature`, child of its floor, labelled `ready-for-agent`; decisions it rests on linked as dependencies |
 | Blocking | `bd dep <blocker> --blocks <blocked>` |
 | Frontier | `bd ready --parent <floor> --type decision --unassigned` |
-| Build queue | `bd ready --parent <floor> --label ready-for-agent`, so builders never see decision tickets |
+| Build queue | `bd ready --parent <floor> --label ready-for-agent --exclude-label needs-revision`, so builders never see decision tickets |
 | Claim | `bd ready --claim` (atomic), or `bd assign` |
 | Resolve | `bd close <id> --reason "<one-line decision>" --suggest-next`, with detail in `bd comment` |
 | Ticket surfaced by an answer | `--deps discovered-from:<id>` |
-| Changed decision | `bd supersede <old> --with <new>` |
+| Changed decision | `bd supersede <old> --with <new>`, then surveyor rewires each `blocks` dependent (`bd dep list <old> --direction up`) onto the new decision and labels it `needs-revision`; beads alone leaves them pointing at the closed one |
 | Out of scope | close with the `out-of-scope` label and a reason |
 | Waiting for your answers in a sweep | a human `bd gate` that the browser's *Submit round* closes |
-| Dependency picture | `bd graph`, and `bd list --json` for the viewer |
+| Dependency picture | `bd graph <map> --json` (precomputed layout) and `bd list --all --json` (one call, the whole map; empty fields are omitted) for the viewer |
 
 The fog (**Not yet specified**) stays prose in each floor epic's notes, as in wayfinder: it isn't sharp enough to be a ticket.
 
@@ -124,14 +124,13 @@ surveyor/
   .claude-plugin/plugin.json
   skills/surveyor/SKILL.md        # /survey chart | sweep | dive | floor | view
   skills/surveyor/reference/      # one doc per mode, loaded on demand
-  web/                            # the browser viewer
+  web/                            # the pages viewer: static HTML/JS + a node:http server (no deps)
   docs/research/                  # prior art
   install.sh, README.md, CLAUDE.md, VERSION
 ```
 
 ## Open questions
 
-- Viewer stack: reuse `learn`'s browser runtime (Bun; animations, Mermaid, zoom, right-click *Ask*), or a dependency-free page over `bd ... --json`.
 - Dives: answered in the browser by a subagent, in a second terminal session, or both.
 - Sweep reconcile: how much the agent may change on its own (rewording or closing moot tickets) versus asking first.
 - Size triage: what signals tell small from medium from large, and whether you confirm the call.
