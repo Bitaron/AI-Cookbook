@@ -14,6 +14,8 @@ It is built for two situations:
 - **Legacy code,** where nobody is left to ask. It discovers features from every way into the system.
 - **Greenfield code,** where the map grows with each change and a hook warns when an entry goes stale.
 
+Usage flows are written as Arazzo-lite YAML, and `scripts/render_flows.py` turns them into Mermaid sequence diagrams, a flow graph and an evidence coverage view ([docs/flow-renderer.md](docs/flow-renderer.md)).
+
 Planned skills:
 - `featuremap-discover`: map an existing codebase.
 - `featuremap-ask`: answer questions from the map.

@@ -218,7 +218,7 @@ sequenceDiagram
     end
 ```
 
-Here `login` gets lane `auth` from a `service: auth` that the YAML above leaves out for brevity. The renderer needs only the fields above. Two more views come from the same data, for the map index rather than one feature:
+Here `login` gets lane `auth` from a `service: auth` that the YAML above leaves out for brevity. The renderer needs only the fields above. It is `scripts/render_flows.py`; [../flow-renderer.md](../flow-renderer.md) documents it. Two more views come from the same data, for the map index rather than one feature:
 - a **flow graph** (Mermaid `flowchart`) of flows linked by `depends_on`, sub-flow steps and `requires`;
 - a **coverage view** that colours each flow by its weakest step's evidence.
 
@@ -252,7 +252,7 @@ Make it a later command, not part of v1. It pays off only when the target has an
 
 1. **Overlap with pstack's "Driving it with" section.** For an API-only product, Driving becomes HTTP calls too. Proposal: Driving stays the harness recipe and the proof (user POV, harness commands). The usage flow is the integrator's contract (what feeds what). Driving bullets may name a flow step id instead of repeating it. Confirm when writing templates (fm-xl0.2).
 2. **Shorthand `inputs` vs JSON Schema.** Is `name: type required` enough, or do we allow an inline JSON Schema when an input has an enum or format?
-3. ~~**Mermaid.**~~ Resolved: diagrams are generated from the YAML (see Visual presentation). Still open: whether generated diagrams are committed next to the YAML, so they show on GitHub, or built only at render time. Committing them means the drift check must flag a diagram older than its flow.
+3. ~~**Mermaid.**~~ Resolved: diagrams are generated from the YAML (see Visual presentation). Generated diagrams are **committed** next to the YAML, and `render_flows.py --check` flags any diagram older than its flow (fm-2hr.7, see [../flow-renderer.md](../flow-renderer.md)).
 4. **Fenced block vs sidecar file.** A fenced `yaml` block keeps one home per feature. A `<feature>.flow.yaml` sidecar is easier for tools to read. Decide in fm-xl0.1 with the rest of the layout.
 5. **Confirm the 1.0 → 1.1 diff and the tooling claims** before any export work starts.
 

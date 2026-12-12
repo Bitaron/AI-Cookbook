@@ -1,0 +1,19 @@
+flow: register
+summary: A visitor signs up; a welcome mail is queued.
+consumers: [web app]
+service: accounts
+steps:
+  - id: signup
+    call: POST /api/users
+    with:
+      body.email: $inputs.email
+    expect: [$statusCode == 201]
+    outputs:
+      userId: $response.body#/id
+    evidence: Verified
+  - id: welcome
+    send: mail.welcome
+    service: mailer
+    with:
+      body.userId: $steps.signup.outputs.userId
+    evidence: Traced
