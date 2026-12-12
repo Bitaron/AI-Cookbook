@@ -38,7 +38,7 @@ The feature map is part of `plugins/pstack/skills/create-verification-skill` and
   - https://huggingface.co/blog/lynn-mikami/deepwiki
   - https://developers.googleblog.com/en/introducing-code-wiki-accelerating-your-code-understanding/
 - **CodeWiki paper and CodeWikiBench**, where judge agents score docs against rubrics. A model for our evals: https://arxiv.org/html/2510.24428v5
-- **Arazzo 1.1**, the OpenAPI workflow spec. It models call sequences, passing outputs between steps, and success criteria, which is the model for our usage-flow section: https://spec.openapis.org/arazzo/v1.1.0
+- **Arazzo 1.1**, the OpenAPI workflow spec. It models call sequences, passing outputs between steps, and success criteria, which is the model for our usage-flow section: https://spec.openapis.org/arazzo/v1.1.0. Deep read and proposed notation: [usage-flow-notation.md](usage-flow-notation.md).
 
 ## Where featureMap differs
 
