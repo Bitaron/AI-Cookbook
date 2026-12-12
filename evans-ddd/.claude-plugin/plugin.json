@@ -1,0 +1,5 @@
+{
+  "name": "evans-ddd",
+  "version": "0.1.0",
+  "description": "Grill a design in Eric Evans's domain-driven design on top of Matt Pocock's grilling and domain-modeling skills: core vs generic subdomains, bounded contexts and context maps, aggregates, and whirlpool stress tests, written to the glossary, context map, MODEL.md and ADRs as decisions settle."
+}

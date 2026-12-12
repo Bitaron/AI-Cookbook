@@ -1,6 +1,13 @@
 # evans-ddd: implementation handoff
 
-Status as of 2026-12-11: designed, not built. This file is the brief for the agent who builds it. Build everything inside this folder (`evans-ddd/`). Don't touch anything outside it except the one-row table update in the repo's root `README.md`.
+Status as of 2026-12-12: **built, v0.1.0.** `claude plugin validate evans-ddd` passes; its only warning is that there is no icon. Dry runs used headless `claude -p --plugin-dir` sessions that accepted every recommendation. They needed `--add-dir` on the plugin and upstream folders, because otherwise headless mode refuses to read the disclosed files.
+- **A (library, books and e-books; 6 rounds):** every round used `grilling`'s format. Round 1 asked core vs generic: Lending is core, Catalogue, Identity and Notifications are generic. Glossaries were written for 5 contexts. `GLOSSARY-MAP.md` lists 8 contexts, each with a class tag, and every relationship names a pattern and direction. Whirlpool scenarios ran on core decisions in rounds 2 and 3, and round 4 hit a breakthrough (the new state Allocated, and Checked In). `src/lending/MODEL.md` first appeared in round 4, after the round-3 aggregates settled. Three ADRs were written.
+- **B (user login; 2 rounds):** login was classified generic in round 1, and "buy, borrow or build?" was asked in round 2. There were no aggregate questions and no `MODEL.md`.
+- **Fixes the dry runs prompted:** generic contexts now ask buy/borrow/build in the round right after they are classified, with a conditional recommendation when it depends on an unknown fact. Each relationship line names exactly one pattern. `MODEL-FORMAT.md` allows an optional `States` line and a `## Policies` section.
+- **Upstream:** checksums of all 1824 files in the marketplace cache are the same before and after. The cache is not a git repo, so `git status` could not be used.
+- **Licences:** the DDD Crew repos' licence files are CC BY-SA 4.0. The README bodies say CC BY 4.0, so the stricter licence is credited and their text is paraphrased. The whirlpool diagram is CC BY-SA and is paraphrased too.
+
+This file was the brief for the agent who built it. Build everything inside this folder (`evans-ddd/`). Don't touch anything outside it except the one-row table update in the repo's root `README.md`.
 
 Before writing any skill file, call the Skill tool with `writing-for-agents`. It is the house style for skills: leading words, steps with completion criteria, progressive disclosure, no restating what upstream already says.
 
