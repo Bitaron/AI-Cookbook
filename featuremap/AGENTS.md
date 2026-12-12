@@ -32,7 +32,13 @@ It must work on **legacy** code, where we assume nobody is left to ask, and on *
 - **Skills follow the Agent Skills format** so they port across harnesses. Only hooks get adapters for each harness.
 - **featureMap never edits the target's product code.** It edits its own map, and files suggested refactorings as issues.
 - **Cite sources** in research notes, and mark which points were checked against a source and which come from memory.
-- **Commits:** only when the user asks.
+- **Finish every task by committing, merging and syncing code and beads.** No need to ask first. In order:
+  1. Commit the work on its task branch (e.g. `featuremap-<topic>-<bead>`), with the bead id in the message.
+  2. Merge the task branch into `featuremap` (`git merge --no-ff`). Then push `featuremap` to `origin`, and delete the merged task branch and its worktree.
+  3. Sync beads: `bd dolt commit`, then `bd dolt pull`, then `bd dolt push`. Run `bd` from the checkout that holds `featuremap/.beads`; a worktree without it needs `BEADS_DIR` set to that folder.
+  4. Report the merge commit and the beads push result.
+
+  Never push to `main`, force-push or rewrite pushed history. `featuremap` reaches `main` only through a PR the user merges. On a merge conflict, a failed push or a failed beads pull, stop and report the exact command and error rather than forcing it.
 
 ## Non-interactive shell commands
 
@@ -61,6 +67,8 @@ bd close <id>         # Complete work
 **Architecture in one line:** issues live in a local Dolt DB; sync uses `refs/dolt/data` on your git remote; `.beads/issues.jsonl` is a passive export. See https://github.com/gastownhall/beads/blob/main/docs/SYNC_CONCEPTS.md for details and anti-patterns.
 
 ## Agent Context Profiles
+
+**This repo opts into Team-maintainer.** Agents commit, merge into `featuremap`, push, and sync beads at the end of each task, as set out under Conventions.
 
 The managed Beads block is task-tracking guidance, not permission to override repository, user, or orchestrator instructions.
 
