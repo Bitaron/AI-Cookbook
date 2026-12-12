@@ -25,7 +25,7 @@ python3 scripts/render_flows.py docs/feature-map --check    # change nothing; ex
 
 Generated files start with `<!-- featuremap:generated`, and the renderer never reads them as input.
 
-The renderer supports both the fenced block and the sidecar. The notation note leaves that choice to the layout decision (fm-xl0.1).
+The renderer supports both the fenced block and the sidecar. The map itself uses only the fenced block, in each feature's `flows.md` ([spec/map-layout.md](spec/map-layout.md#feature-folders), fm-xl0.1); sidecar support stays for tests and other callers.
 
 ## Decision: generated diagrams are committed
 

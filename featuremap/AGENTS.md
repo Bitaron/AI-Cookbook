@@ -10,7 +10,7 @@ featureMap is a skill/plugin (Claude Code first, other harnesses later) that bui
 - **Usage flow:** the order of calls, the inputs each step needs and which earlier outputs feed it, and success criteria. The model is OpenAPI's Arazzo workflow spec.
 - **Dependencies:** data that must exist first, and the other features and services it relies on.
 - **Technical deep dive:** the code path from entry point to handlers to data and side effects (an effect sketch), plus interception and pinch points, seams, config and flags.
-- **Evidence:** every claim is tagged Verified, Traced (cited `file:line`), Inferred, or Unknown. Each entry records the commit it was last checked against. Intended and actual behaviour are kept separate.
+- **Evidence:** every claim is tagged Verified, Traced (cites a code anchor such as `path#Class.method`), Inferred, or Unknown. Each entry records the commit it was last checked against. Intended and actual behaviour are kept separate.
 
 It must work on **legacy** code, where we assume nobody is left to ask, and on **greenfield** code, where the map is kept current as features are added. Inspirations are pstack's feature map, Feathers's *Working Effectively with Legacy Code*, and Fowler's *Refactoring*.
 
@@ -18,6 +18,7 @@ It must work on **legacy** code, where we assume nobody is left to ask, and on *
 
 - **Monorepo.** This folder is `featuremap/` in [Bitaron/AI-Cookbook](https://github.com/Bitaron/AI-Cookbook). Each project there is a self-contained Claude Code plugin in its own top-level folder (`.claude-plugin/plugin.json`, `README.md`, `CLAUDE.md`, `skills/<name>/SKILL.md`). Keep every featureMap file inside `featuremap/`. When the project's one-line description changes, update its row in the root `README.md`. Work happens on a feature branch and merges through a PR.
 
+- `docs/spec/`: the map format spec. `map-layout.md` says which files a map has and what goes in each; `evidence.md` says how claims are tagged, dated and verified. Every skill points at these instead of restating them.
 - `docs/research/`: research notes. Read `prior-art.md` and `books-refactoring-and-legacy-code.md` before design work.
 - **Reference skill repos:** [pstack-claude](https://github.com/michael-denyer/pstack-claude), [mattpocock/skills](https://github.com/mattpocock/skills) and [addyosmani/agent-skills](https://github.com/addyosmani/agent-skills).
   - Read them from a local snapshot outside this repo. Run `bd memories sources` for its path on this machine.
