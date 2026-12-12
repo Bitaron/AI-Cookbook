@@ -16,7 +16,7 @@ The feature map is part of `plugins/pstack/skills/create-verification-skill` and
 
 - mattpocock `domain-modeling`: GLOSSARY.md and ADRs, with no implementation detail in the glossary. Useful for our glossary.
 - mattpocock `perfect-docs`: "one home per fact", a learning graph, and checks that examples run. Useful for the human-facing manual layer.
-- mattpocock `writing-for-agents`: read it before writing any SKILL.md.
+- mattpocock `writing-for-agents`: read it before writing any SKILL.md. Deep read of it and `perfect-docs` in [writing-for-agents-and-perfect-docs.md](writing-for-agents-and-perfect-docs.md).
 - mattpocock `wayfinder`: decision tickets on a tracker.
 - pstack `how` / `why`: one read-only explainer subagent.
 - addyosmani `documentation-and-adrs`: drift detection between docs and code.
@@ -24,11 +24,16 @@ The feature map is part of `plugins/pstack/skills/create-verification-skill` and
 
 ## External
 
-- **oaustegard code-intelligence plugin.** `featuring` writes a CODEMAP.md organized by feature and traces end-to-end flows. `mapping-webapp` writes `_FEATURES.md` and `_MAP.md` from code. This is the closest match, so it gets a deep read (beads issue).
+- **oaustegard code-intelligence plugin.** The closest match. Deep read in [oaustegard-code-intelligence.md](oaustegard-code-intelligence.md). Both `featuring` and `mapping-webapp` write `_FEATURES.md`. Neither writes `CODEMAP.md`, which belongs to a different skill on claudepluginhub. `_MAP.md` came from the sibling `mapping-codebases`, now deprecated because a stored map goes stale.
+  - **Borrow:** features named by what a user can do, the overview written last, `path#symbol` references checked by a script that exits 0 or 1, and invariants written as testable assertions.
+  - **Avoid:** flows as one free-text line, and "verified" meaning only that a vision model looked at a screenshot.
   - https://claudepluginhub.com/skills/oaustegard-code-intelligence-plugins-code-intelligence/featuring
   - https://www.skills.sh/oaustegard/claude-skills/mapping-webapp
-- **DEFRA AI modernisation playbook**, a Claude Code plugin for reverse-engineering legacy systems: https://defra.github.io/defra-ai-modernisation-playbook/pages/tooling/claude-code
-- **code-cartographer**, which maps structure and data flow in legacy code with no tests: https://claude-plugins.dev/skills/@majiayu000/claude-skill-registry/code-cartographer
+- **DEFRA AI modernisation playbook**, a Claude Code plugin for reverse-engineering legacy systems (`DEFRA/claude-legacy-reveng-plugin`). Deep read in [defra-and-code-cartographer.md](defra-and-code-cartographer.md).
+  - **Borrow:** analysts in parallel lanes, each reading only its own inputs, then a writer that reads only their outputs. Also a `Source` column on every row, and an Open Questions format.
+  - **Avoid:** it drops inferred knowledge instead of labelling it, and it rebuilds everything on every run.
+  - The playbook page moved to https://defra.github.io/defra-ai-modernisation-playbook/pages/reverse-engineering/tooling/claude-code/
+- **code-cartographer** traces one function: its callers, its callees and its side effects. It draws a Mermaid graph and lists what not to touch. Deep read in the same file. The registry entry is now only a pointer, so we read an archived copy. Its licence is unknown, so borrow ideas but not text: https://claude-plugins.dev/skills/@majiayu000/claude-skill-registry/code-cartographer
 - **DeepWiki (Cognition) and Google Code Wiki.** Hosted, organized by architecture, no confidence levels.
   - https://huggingface.co/blog/lynn-mikami/deepwiki
   - https://developers.googleblog.com/en/introducing-code-wiki-accelerating-your-code-understanding/
