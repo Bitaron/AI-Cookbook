@@ -58,6 +58,8 @@ One card per decision, short by rule:
 - **confidence:** Confident, Likely or Unclear;
 - **unblocks:** the tickets that wait on it.
 
+The full format, with field limits and the stored block, is in [docs/card-format.md](docs/card-format.md).
+
 For load-bearing floors, the page also shows a **structure outline**: types, signatures and module boundaries, 100–200 lines at most. It reads faster than prose and steers the plan toward vertical slices (Horthy: models default to layer-by-layer plans).
 
 ## Floor lifecycle
