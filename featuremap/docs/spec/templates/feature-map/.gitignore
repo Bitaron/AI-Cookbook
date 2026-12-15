@@ -1,0 +1,6 @@
+.work/
+runs/**/*.png
+runs/**/*.jpg
+runs/**/*.webm
+runs/**/*.mp4
+runs/**/*.zip

@@ -122,6 +122,16 @@ Each root file starts with front matter holding `checked:` only, then an H1, one
 
 Every fact in a root entry is a tagged bullet, as in feature files. A closed question stays in the file with its answer, so an old `Q<n>` link still resolves ([map-layout.md](map-layout.md#ids-and-names)).
 
+**Headings in root files.** In the entry files (`glossary.md`, `actors.md`, `entities.md`, `systems.md`, `open-questions.md`) the template's H2 is one example entry: repeat it once per entry and replace the example. The fixed-heading rule applies to the bold field labels instead: each entry keeps every label, in the template's order, and a field with nothing to record holds a tagged `None:` line. In the index, the H2s are fixed as in feature files, with one exception: `## Renamed features` is deleted while there are no renames ([map-layout.md](map-layout.md#the-index-readmemd)).
+
+**Empty entry files.** A file with no entries yet (no external systems, no open questions) keeps its front matter, H1 and sentence, and holds one tagged `None:` line in place of the entries.
+
+**Open-question fields are not claims.** **Kind**, **Status**, **Why it is unclear**, **Question**, **Answer** and **Source** describe the question, not the system, so they carry no tag. **Found** states what the code does, so it is tagged.
+
+**The index.** Its opening paragraph and each System story paragraph end with one tag. `## Feature entry contract` and `## Map conventions` are written by the template and kept as they are; they describe the map, not the system, so they carry no tags. With no verify skill yet, `## Baseline preconditions`, `## Driving conventions` and `## Proof and skip reporting` each hold a `None:` line saying no harness exists.
+
+**Generated files have no template.** `flows.md` and `matrix.md` are written by their scripts. The template folder also ships the map's `.gitignore` ([map-layout.md](map-layout.md#scratch-and-ignored-files)).
+
 **Answers are leads.** An answer from a person goes in the question's **Answer**, and the claims that cited it are re-checked against the code. An answer about something the code cannot show (why a feature exists, who calls it from outside, which config runs in production) may support a claim on its own, tagged `[Inferred: answer to Q<n>]`.
 
 ## Decisions taken here
@@ -137,3 +147,5 @@ Every fact in a root entry is a tagged bullet, as in feature files. A closed que
 | Where are seams recorded? (books §3.6, map-layout.md) | System seams in `systems.md`, feature-only seams in `internals.md` |
 | Where is the risk register? (map-layout.md, DEFRA 6) | `internals.md` → `Change risks`, written as facts, never as a verdict on the code |
 | Does a feature file list its open questions? | No. Its `[Unknown: Q<n>]` tags and the **Feature** field in `open-questions.md` already link them both ways |
+| How are root entries shaped? (map-layout.md) | One H2 per entry with fixed bold field labels, each a tagged bullet; the template's H2 is an example to repeat |
+| Are open-question fields tagged? | Only **Found**. The others describe the question, not the system |
